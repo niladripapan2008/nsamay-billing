@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Samay Billing</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<link rel="stylesheet" href="style.css"></head><body>
+<!-- HEADER: shop title -->
+<header><b>SAMAY</b><i>by Niladri</i><span>Billing System</span></header>
+<!-- TABS: New bill / Bill history -->
+<div class="tabs"><button id="t_new" class="on" onclick="tab('new')">+ New bill</button><button id="t_hist" onclick="tab('hist')">🗂 Bill history</button></div>
+<!-- NEW BILL SCREEN: form on the left, live preview on the right -->
+<div class="wrap" id="newv">
+<div class="fm">
+ <!-- Step 1: customer details -->
+<div class="card"><h3><em>1</em>Customer</h3>
+  <label>Customer name *</label><input id="cn" placeholder="e.g. Rahul Sharma" autocomplete="off">
+  <div class="r2"><div><label>WhatsApp / phone</label><input id="cp" type="tel" placeholder="98XXXXXXXX"></div><div><label>Invoice no.</label><input id="no"></div></div>
+  <label>Address (optional)</label><textarea id="ca" rows="2"></textarea></div>
+ <!-- Step 2: date of purchase and warranty -->
+<div class="card"><h3><em>2</em>Purchase &amp; Warranty</h3>
+  <div class="r2"><div><label>Date of purchase</label><input id="pd" type="date"></div><div><label>Warranty valid till</label><input id="wd" type="date"></div></div>
+  <div class="chips"><button class="ch" onclick="wm(3)">+3 months</button><button class="ch" onclick="wm(6)">+6 months</button><button class="ch" onclick="wm(12)">+1 year</button><button class="ch" onclick="wm(24)">+2 years</button><button class="ch" onclick="wm(0)">Clear</button></div>
+  <div class="hint">Leave a date empty and the bill prints a blank line so you can write it by hand.</div></div>
+ <!-- Step 3: items, discount, payment, notes -->
+<div class="card"><h3><em>3</em>Items</h3><div id="items"></div><button class="o" onclick="addRow()">+ Add item</button>
+  <div class="r2"><div><label>Discount (₹)</label><input id="ds" type="number" min="0" value="0"></div><div><label>Payment mode</label><select id="pay"><option>Cash</option><option>UPI</option><option>Card</option><option>Bank Transfer</option></select></div></div>
+  <label>Terms &amp; notes</label><textarea id="nt" rows="2">Warranty valid only with this invoice.
+Goods once sold will not be taken back.</textarea></div>
+ <!-- Action buttons -->
+<div class="bar"><button onclick="dl()">⬇ Download PDF</button><button class="g" onclick="share()">WhatsApp</button><button class="o" onclick="sheet(false)">Save to Sheet</button><button class="o" onclick="reset()">New bill</button></div>
+ <!-- Shop settings (name, address, Google Sheet link, stamp) -->
+<div class="card" style="margin-top:14px" id="cfgbox"><details><summary>⚙ Shop settings</summary>
+  <div class="r2"><div><label>Shop name</label><input id="s_name"></div><div><label>Tagline</label><input id="s_tag"></div></div>
+  <label>Address</label><textarea id="s_addr" rows="2"></textarea>
+  <label>Shop phone</label><input id="s_ph">
+  <label>Google Sheet link (Apps Script Web App URL)</label><input id="s_url" placeholder="https://script.google.com/macros/s/.../exec">
+  <label>Change stamp image (transparent PNG works best)</label><input id="s_stamp" type="file" accept="image/*"></details></div>
+</div>
+<!-- Live preview of the bill -->
+<div class="pv"><h3>Live preview</h3><div class="paper" id="prev"></div></div>
+</div>
+<!-- BILL HISTORY SCREEN -->
+<div class="hv" id="hist" style="display:none"><div class="hf"><input id="hq" placeholder="Search customer, phone or invoice no." oninput="renderHist()"><select id="hm" onchange="renderHist()"></select></div><div id="hl"></div></div>
+<div id="toast"></div>
+<!-- stamp.js = stamp image, app.js = all the logic -->
+<script src="stamp.js"></script>
+<script src="app.js"></script></body></html>
