@@ -116,8 +116,10 @@ function data() {
     }).filter(i => i.d || i.g);
     const sub = it.reduce((s, i) => s + i.g, 0), itemDs = it.reduce((s, i) => s + i.x, 0);
     const extra = Math.min(Math.max(+$('ds').value || 0, 0), sub - itemDs), ds = itemDs + extra;
+    const total = sub - ds;
+    const adv = Math.min(Math.max(+$('adv').value || 0, 0), total);   // advance paid (cannot be more than the total)
     return {
-        it, sub, itemDs, extra, ds, total: sub - ds
+        it, sub, itemDs, extra, ds, total, adv, due: total - adv   // due = amount still to be paid
     };
 }
 // ============================================================
@@ -133,7 +135,7 @@ function draw() {
 <div><h4>Purchase &amp; warranty</h4><p><span>Date of purchase</span>${fld($('pd').value)}</p><p><span>Warranty valid till</span>${fld($('wd').value)}</p></div></div>
 <table><tr><th>#</th><th>DESCRIPTION</th><th class="n">QTY</th><th class="n">RATE</th><th class="n">DISC %</th><th class="n">AMOUNT</th></tr>
 ${d.it.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.d)}</td><td class="n">${i.q}</td><td class="n">${f(i.r)}</td><td class="n">${i.p ? i.p + '%' : '–'}</td><td class="n">${f(i.a)}</td></tr>`).join('') || '<tr><td colspan="6" style="color:#bbb;text-align:center">Add items to see them here</td></tr>'}</table>
-<div class="tt"><div><span>Subtotal</span><span>₹ ${f(d.sub)}</span></div>${d.extra ? `<div><span>Extra Discount</span><span>- ₹ ${f(d.extra)}</span></div>` : ''}${d.ds ? `<div><span>Total Discount</span><span>- ₹ ${f(d.ds)}</span></div>` : ''}<div class="g"><span>TOTAL</span><span>₹ ${f(d.total)}</span></div></div>
+<div class="tt"><div><span>Subtotal</span><span>₹ ${f(d.sub)}</span></div>${d.extra ? `<div><span>Extra Discount</span><span>- ₹ ${f(d.extra)}</span></div>` : ''}${d.ds ? `<div><span>Total Discount</span><span>- ₹ ${f(d.ds)}</span></div>` : ''}<div class="g"><span>TOTAL</span><span>₹ ${f(d.total)}</span></div>${d.adv ? `<div><span>Advance Paid</span><span>₹ ${f(d.adv)}</span></div><div class="due"><span>DUE AMOUNT</span><span>₹ ${f(d.due)}</span></div>` : ''}</div>
 <div class="ft"><div class="nt">${$('nt').value.trim() ? '<h4>Terms &amp; notes</h4>' + esc($('nt').value) : ''}</div><div class="sg"><img class="stp" src="${stamp()}"><div class="sl">Authorised Signatory</div></div></div>
 <div class="th">Thank you for shopping with ${esc(c.name)} ${esc(c.tag)}</div>`;
 }
@@ -243,6 +245,14 @@ function mkpdf(d) {
     p.setTextColor(...T).setFont('helvetica', 'bold').setFontSize(12);
     tx('TOTAL', 125, y + 1.5);
     tx('Rs. ' + f(d.total), 191, y + 1.5, { align: 'right' });
+    if (d.adv) {   // Advance Paid + Due Amount (only when an advance is entered)
+        y += 10;
+        row('Advance Paid', 'Rs. ' + f(d.adv));
+        p.setFillColor(...L).roundedRect(120, y - 5, 75, 10, 2, 2, 'F');
+        p.setTextColor(...T).setFont('helvetica', 'bold').setFontSize(11);
+        tx('DUE AMOUNT', 125, y + 1.5);
+        tx('Rs. ' + f(d.due), 191, y + 1.5, { align: 'right' });
+    }
     y += 14;
     if (nt) {
         p.setFont('helvetica', 'bold').setFontSize(7.5).setTextColor(...M);
@@ -285,7 +295,7 @@ function sheet(silent) {
         return;
     const body = {
         invoice: no, purchaseDate: fd($('pd').value), warrantyTill: fd($('wd').value), customer: $('cn').value.trim(), phone: $('cp').value, address: $('ca').value,
-        items: d.it.map(i => `${i.d} x${i.q} @${i.r}${i.p ? ' (-' + i.p + '%)' : ''}`).join('; '), subtotal: d.sub, discount: d.ds, total: d.total, payment: $('pay').value
+        items: d.it.map(i => `${i.d} x${i.q} @${i.r}${i.p ? ' (-' + i.p + '%)' : ''}`).join('; '), subtotal: d.sub, discount: d.ds, total: d.total, payment: $('pay').value, advance: d.adv, due: d.due
     };
     fetch(c.url, {
         method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body)
@@ -338,6 +348,7 @@ async function share() {
 function reset() {
     ['cn', 'cp', 'ca', 'wd'].forEach(i => $(i).value = '');
     $('ds').value = 0;
+    $('adv').value = 0;
     $('pd').value = ymd(new Date());
     $('items').innerHTML = '';
     $('no').value = nextNo();
@@ -389,7 +400,7 @@ const bills = () => {
 function saveBill() {
     const d = data(), no = $('no').value;
     const b = {
-        no, cn: $('cn').value.trim(), cp: $('cp').value, ca: $('ca').value, pd: $('pd').value, wd: $('wd').value, ds: $('ds').value, pay: $('pay').value, nt: $('nt').value, items: d.it.map(i => ({
+        no, cn: $('cn').value.trim(), cp: $('cp').value, ca: $('ca').value, pd: $('pd').value, wd: $('wd').value, ds: $('ds').value, adv: $('adv').value, pay: $('pay').value, nt: $('nt').value, items: d.it.map(i => ({
             d: i.d, q: i.q, r: i.r, p: i.p
         })), total: d.total, ts: Date.now()
     };
@@ -437,6 +448,7 @@ function openBill(no) {
     $('pd').value = b.pd;
     $('wd').value = b.wd;
     $('ds').value = b.ds;
+    $('adv').value = b.adv || 0;
     $('pay').value = b.pay;
     $('nt').value = b.nt;
     $('items').innerHTML = '';
@@ -470,3 +482,4 @@ $('hl').onclick = e => {
 };
 loadCfg();
 reset();
+
