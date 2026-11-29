@@ -223,6 +223,7 @@ button.x, button.x:hover, button.x:active {
 
 .paper .tt { margin: 8px 0 0 auto; width: 250px; }
 .paper .tt div { display: flex; justify-content: space-between; padding: 4px 8px; color: #666; }
+.paper .tt .due { background: #f1f3f7; border-radius: 6px; color: #1b1f24; font-weight: 700; font-size: 14px; margin-top: 4px; }   /* Due Amount row */
 .paper .tt .g { color: #1b1f24; font-weight: 700; font-size: 15px; border-top: 2px solid #1b1f24; margin-top: 4px; padding-top: 8px; }
 
 .paper .ft { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; margin-top: 18px; min-height: 130px; }
@@ -292,3 +293,4 @@ button.x, button.x:hover, button.x:active {
   .wrap { display: block; padding: 0; }
   .paper { box-shadow: none; animation: none; }
 }
+
