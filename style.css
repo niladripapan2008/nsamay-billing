@@ -172,8 +172,10 @@ button.x, button.x:hover, button.x:active {
 /* ==========================================================================
    6. ITEM ROWS  (description, qty, rate, amount, remove)
    ========================================================================== */
-.it { display: grid; grid-template-columns: 1fr 64px 96px 92px 30px; gap: 8px; align-items: center; margin-bottom: 10px; }
-.it input { padding: 9px 11px; }
+.it { display: grid; grid-template-columns: 1fr 52px 80px 62px 82px 26px; gap: 8px; align-items: center; margin-bottom: 10px; }
+.it input { padding: 9px 8px; }
+.ith { font-size: 11px; color: var(--mu); margin-bottom: 6px; }   /* column titles above the items */
+.ith .am { font-weight: 500; font-size: 11px; }
 .it .am { text-align: right; font-weight: 600; font-size: 13px; }
 #items + button { margin-top: 6px; }
 
@@ -181,6 +183,7 @@ button.x, button.x:hover, button.x:active {
   .it { grid-template-columns: 1fr 1fr 1fr 30px; }
   .it input:first-child { grid-column: 1 / -1; }
   .it .am { display: none; }
+  .ith { display: none; }
 }
 
 
