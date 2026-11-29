@@ -80,10 +80,10 @@ function markDone() {
 // 4. FORM (item rows, warranty buttons, reading the form)
 // ============================================================
 // Adds one item row (description, qty, rate)
-function addRow(d = '', q = 1, r = '') {
+function addRow(d = '', q = 1, r = '', p = 0) {   // p = discount % of this item
     const e = document.createElement('div');
     e.className = 'it';
-    e.innerHTML = `<input placeholder="Item / model" value="${d}"><input type="number" min="0" value="${q}" title="Qty"><input type="number" min="0" placeholder="Rate" value="${r}"><div class="am">0.00</div><button class="x" title="Remove">✕</button>`;
+    e.innerHTML = `<input placeholder="Item / model" value="${d}"><input type="number" min="0" value="${q}" title="Qty"><input type="number" min="0" placeholder="Rate" value="${r}"><input type="number" min="0" max="100" placeholder="0" value="${p || ''}" title="Discount %"><div class="am">0.00</div><button class="x" title="Remove">✕</button>`;
     e.querySelector('button').onclick = () => {
         e.remove();
         draw();
@@ -101,18 +101,23 @@ function wm(m) {
     }
     draw();
 }
-// Reads all item rows and calculates subtotal, discount and total
+// Reads all item rows and calculates the bill.
+// For every item: g = qty x rate, p = discount %, x = discount amount, a = amount after discount.
+// sub = total before discount, itemDs = sum of item discounts, extra = extra flat discount,
+// ds = TOTAL DISCOUNT (itemDs + extra), total = sub - ds
 function data() {
     const it = [...document.querySelectorAll('#items .it')].map(e => {
-        const i = e.querySelectorAll('input'), q = +i[1].value || 0, r = +i[2].value || 0;
-        e.querySelector('.am').textContent = f(q * r);
+        const i = e.querySelectorAll('input'), q = +i[1].value || 0, r = +i[2].value || 0, p = Math.min(100, Math.max(0, +i[3].value || 0));
+        const g = q * r, x = g * p / 100;
+        e.querySelector('.am').textContent = f(g - x);
         return {
-            d: i[0].value.trim(), q, r, a: q * r
+            d: i[0].value.trim(), q, r, p, g, x, a: g - x
         };
-    }).filter(i => i.d || i.a);
-    const sub = it.reduce((s, i) => s + i.a, 0), ds = Math.min(+$('ds').value || 0, sub);
+    }).filter(i => i.d || i.g);
+    const sub = it.reduce((s, i) => s + i.g, 0), itemDs = it.reduce((s, i) => s + i.x, 0);
+    const extra = Math.min(Math.max(+$('ds').value || 0, 0), sub - itemDs), ds = itemDs + extra;
     return {
-        it, sub, ds, total: sub - ds
+        it, sub, itemDs, extra, ds, total: sub - ds
     };
 }
 // ============================================================
@@ -126,9 +131,9 @@ function draw() {
 <div class="inv"><div class="it2">INVOICE</div><div><span>Invoice No.</span><b>${esc($('no').value)}</b></div><div><span>Payment</span><b>${$('pay').value}</b></div></div></div><hr>
 <div class="bx"><div><h4>Billed to</h4><b style="font-size:15px">${esc($('cn').value) || '<i style="color:#bbb;font-weight:400">Customer name</i>'}</b><div class="pre">${$('cp').value ? 'Ph: ' + esc($('cp').value) + '\n' : ''}${esc($('ca').value)}</div></div>
 <div><h4>Purchase &amp; warranty</h4><p><span>Date of purchase</span>${fld($('pd').value)}</p><p><span>Warranty valid till</span>${fld($('wd').value)}</p></div></div>
-<table><tr><th>#</th><th>DESCRIPTION</th><th class="n">QTY</th><th class="n">RATE</th><th class="n">AMOUNT</th></tr>
-${d.it.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.d)}</td><td class="n">${i.q}</td><td class="n">${f(i.r)}</td><td class="n">${f(i.a)}</td></tr>`).join('') || '<tr><td colspan="5" style="color:#bbb;text-align:center">Add items to see them here</td></tr>'}</table>
-<div class="tt"><div><span>Subtotal</span><span>₹ ${f(d.sub)}</span></div>${d.ds ? `<div><span>Discount</span><span>- ₹ ${f(d.ds)}</span></div>` : ''}<div class="g"><span>TOTAL</span><span>₹ ${f(d.total)}</span></div></div>
+<table><tr><th>#</th><th>DESCRIPTION</th><th class="n">QTY</th><th class="n">RATE</th><th class="n">DISC %</th><th class="n">AMOUNT</th></tr>
+${d.it.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.d)}</td><td class="n">${i.q}</td><td class="n">${f(i.r)}</td><td class="n">${i.p ? i.p + '%' : '–'}</td><td class="n">${f(i.a)}</td></tr>`).join('') || '<tr><td colspan="6" style="color:#bbb;text-align:center">Add items to see them here</td></tr>'}</table>
+<div class="tt"><div><span>Subtotal</span><span>₹ ${f(d.sub)}</span></div>${d.extra ? `<div><span>Extra Discount</span><span>- ₹ ${f(d.extra)}</span></div>` : ''}${d.ds ? `<div><span>Total Discount</span><span>- ₹ ${f(d.ds)}</span></div>` : ''}<div class="g"><span>TOTAL</span><span>₹ ${f(d.total)}</span></div></div>
 <div class="ft"><div class="nt">${$('nt').value.trim() ? '<h4>Terms &amp; notes</h4>' + esc($('nt').value) : ''}</div><div class="sg"><img class="stp" src="${stamp()}"><div class="sl">Authorised Signatory</div></div></div>
 <div class="th">Thank you for shopping with ${esc(c.name)} ${esc(c.tag)}</div>`;
 }
@@ -196,13 +201,14 @@ function mkpdf(d) {
     p.setTextColor(...T).setFont('helvetica', 'bold').setFontSize(9);
     tx('#', 19, y + 5.4);
     tx('DESCRIPTION', 27, y + 5.4);
-    tx('QTY', 128, y + 5.4, { align: 'right' });
-    tx('RATE', 160, y + 5.4, { align: 'right' });
+    tx('QTY', 108, y + 5.4, { align: 'right' });
+    tx('RATE', 134, y + 5.4, { align: 'right' });
+    tx('DISC %', 158, y + 5.4, { align: 'right' });
     tx('AMOUNT', 191, y + 5.4, { align: 'right' });
     y += 8;
     p.setFont('helvetica', 'normal');
     d.it.forEach((i, n) => {
-        const l = p.splitTextToSize(i.d, 95), h = Math.max(9, l.length * 4.5 + 4.5);
+        const l = p.splitTextToSize(i.d, 70), h = Math.max(9, l.length * 4.5 + 4.5);
         if (y + h > 250) {
             p.addPage();
             y = 20;
@@ -212,8 +218,9 @@ function mkpdf(d) {
         p.setTextColor(...T).setFontSize(9.5);
         tx(n + 1, 19, y + 6);
         p.text(l, 27, y + 6);
-        tx(i.q, 128, y + 6, { align: 'right' });
-        tx(f(i.r), 160, y + 6, { align: 'right' });
+        tx(i.q, 108, y + 6, { align: 'right' });
+        tx(f(i.r), 134, y + 6, { align: 'right' });
+        tx(i.p ? i.p + '%' : '-', 158, y + 6, { align: 'right' });
         tx(f(i.a), 191, y + 6, { align: 'right' });
         y += h;
     });
@@ -228,8 +235,10 @@ function mkpdf(d) {
         y += 7;
     };
     row('Subtotal', 'Rs. ' + f(d.sub));
+    if (d.extra)
+        row('Extra Discount', '- Rs. ' + f(d.extra));   // shown only when an extra discount is given
     if (d.ds)
-        row('Discount', '- Rs. ' + f(d.ds));
+        row('Total Discount', '- Rs. ' + f(d.ds));   // item discounts + extra discount
     p.setDrawColor(...T).setLineWidth(.5).line(120, y - 5, 195, y - 5);
     p.setTextColor(...T).setFont('helvetica', 'bold').setFontSize(12);
     tx('TOTAL', 125, y + 1.5);
@@ -276,7 +285,7 @@ function sheet(silent) {
         return;
     const body = {
         invoice: no, purchaseDate: fd($('pd').value), warrantyTill: fd($('wd').value), customer: $('cn').value.trim(), phone: $('cp').value, address: $('ca').value,
-        items: d.it.map(i => `${i.d} x${i.q} @${i.r}`).join('; '), subtotal: d.sub, discount: d.ds, total: d.total, payment: $('pay').value
+        items: d.it.map(i => `${i.d} x${i.q} @${i.r}${i.p ? ' (-' + i.p + '%)' : ''}`).join('; '), subtotal: d.sub, discount: d.ds, total: d.total, payment: $('pay').value
     };
     fetch(c.url, {
         method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body)
@@ -381,7 +390,7 @@ function saveBill() {
     const d = data(), no = $('no').value;
     const b = {
         no, cn: $('cn').value.trim(), cp: $('cp').value, ca: $('ca').value, pd: $('pd').value, wd: $('wd').value, ds: $('ds').value, pay: $('pay').value, nt: $('nt').value, items: d.it.map(i => ({
-            d: i.d, q: i.q, r: i.r
+            d: i.d, q: i.q, r: i.r, p: i.p
         })), total: d.total, ts: Date.now()
     };
     const a = bills().filter(x => x.no !== no);
@@ -431,7 +440,7 @@ function openBill(no) {
     $('pay').value = b.pay;
     $('nt').value = b.nt;
     $('items').innerHTML = '';
-    b.items.forEach(i => addRow(esc(i.d), i.q, i.r));
+    b.items.forEach(i => addRow(esc(i.d), i.q, i.r, i.p || 0));
     if (!b.items.length)
         addRow();
     tab('new');
