@@ -470,4 +470,3 @@ $('hl').onclick = e => {
 };
 loadCfg();
 reset();
-
