@@ -229,6 +229,7 @@ button.x, button.x:hover, button.x:active {
 
 .paper .tt { margin: 8px 0 0 auto; width: 250px; }
 .paper .tt div { display: flex; justify-content: space-between; padding: 4px 8px; color: #666; }
+.paper .tt .due { background: #f1f3f7; border-radius: 6px; color: #1b1f24; font-weight: 700; font-size: 14px; margin-top: 4px; }   /* Due Amount row */
 .paper .tt .g { color: #1b1f24; font-weight: 700; font-size: 15px; border-top: 2px solid #1b1f24; margin-top: 4px; padding-top: 8px; }
 
 .paper .ft { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; margin-top: 18px; min-height: 130px; }
@@ -321,6 +322,7 @@ button.x, button.x:hover, button.x:active {
 <div class="card"><h3><em>3</em>Items</h3><div class="it ith"><span>Item</span><span>Qty</span><span>Rate (₹)</span><span>Disc %</span><span class="am">Amount</span><span></span></div>
 <div id="items"></div><button class="o" onclick="addRow()">+ Add item</button>
   <div class="r2"><div><label>Extra discount (₹, optional)</label><input id="ds" type="number" min="0" value="0"></div><div><label>Payment mode</label><select id="pay"><option>Cash</option><option>UPI</option><option>Card</option><option>Bank Transfer</option></select></div></div>
+  <label>Advance paid (₹, optional)</label><input id="adv" type="number" min="0" value="0">
   <label>Terms &amp; notes</label><textarea id="nt" rows="2">Warranty valid only with this invoice.
 Goods once sold will not be taken back.</textarea></div>
  <!-- Action buttons -->
@@ -465,8 +467,10 @@ function data() {
     }).filter(i => i.d || i.g);
     const sub = it.reduce((s, i) => s + i.g, 0), itemDs = it.reduce((s, i) => s + i.x, 0);
     const extra = Math.min(Math.max(+$('ds').value || 0, 0), sub - itemDs), ds = itemDs + extra;
+    const total = sub - ds;
+    const adv = Math.min(Math.max(+$('adv').value || 0, 0), total);   // advance paid (cannot be more than the total)
     return {
-        it, sub, itemDs, extra, ds, total: sub - ds
+        it, sub, itemDs, extra, ds, total, adv, due: total - adv   // due = amount still to be paid
     };
 }
 // ============================================================
@@ -482,7 +486,7 @@ function draw() {
 <div><h4>Purchase &amp; warranty</h4><p><span>Date of purchase</span>${fld($('pd').value)}</p><p><span>Warranty valid till</span>${fld($('wd').value)}</p></div></div>
 <table><tr><th>#</th><th>DESCRIPTION</th><th class="n">QTY</th><th class="n">RATE</th><th class="n">DISC %</th><th class="n">AMOUNT</th></tr>
 ${d.it.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.d)}</td><td class="n">${i.q}</td><td class="n">${f(i.r)}</td><td class="n">${i.p ? i.p + '%' : '–'}</td><td class="n">${f(i.a)}</td></tr>`).join('') || '<tr><td colspan="6" style="color:#bbb;text-align:center">Add items to see them here</td></tr>'}</table>
-<div class="tt"><div><span>Subtotal</span><span>₹ ${f(d.sub)}</span></div>${d.extra ? `<div><span>Extra Discount</span><span>- ₹ ${f(d.extra)}</span></div>` : ''}${d.ds ? `<div><span>Total Discount</span><span>- ₹ ${f(d.ds)}</span></div>` : ''}<div class="g"><span>TOTAL</span><span>₹ ${f(d.total)}</span></div></div>
+<div class="tt"><div><span>Subtotal</span><span>₹ ${f(d.sub)}</span></div>${d.extra ? `<div><span>Extra Discount</span><span>- ₹ ${f(d.extra)}</span></div>` : ''}${d.ds ? `<div><span>Total Discount</span><span>- ₹ ${f(d.ds)}</span></div>` : ''}<div class="g"><span>TOTAL</span><span>₹ ${f(d.total)}</span></div>${d.adv ? `<div><span>Advance Paid</span><span>₹ ${f(d.adv)}</span></div><div class="due"><span>DUE AMOUNT</span><span>₹ ${f(d.due)}</span></div>` : ''}</div>
 <div class="ft"><div class="nt">${$('nt').value.trim() ? '<h4>Terms &amp; notes</h4>' + esc($('nt').value) : ''}</div><div class="sg"><img class="stp" src="${stamp()}"><div class="sl">Authorised Signatory</div></div></div>
 <div class="th">Thank you for shopping with ${esc(c.name)} ${esc(c.tag)}</div>`;
 }
@@ -513,7 +517,9 @@ function mkpdf(d) {
     p.setFont('helvetica', 'normal').setFontSize(11).setTextColor(110);
     tx(c.tag, 15, 33);
     p.setFont('helvetica', 'normal').setFontSize(9).setTextColor(110);
-    p.text(p.splitTextToSize(c.addr + (c.ph ? '\nPh: ' + c.ph : ''), 90), 15, 40);
+    const al = p.splitTextToSize(c.addr + (c.ph ? '\nPh: ' + c.ph : ''), 90);   // shop address (all lines)
+    p.text(al, 15, 40);
+    const hy = Math.max(48, 40 + al.length * 3.8 + 1);   // the gold line moves down if the address is long
     p.setTextColor(...M).setFont('helvetica', 'bold').setFontSize(22);
     tx('INVOICE', 195, 26, { align: 'right' });
     p.setFont('helvetica', 'normal').setFontSize(9).setTextColor(110);
@@ -522,22 +528,28 @@ function mkpdf(d) {
     p.setFont('helvetica', 'bold').setTextColor(...T);
     tx($('no').value, 195, 35, { align: 'right' });
     tx($('pay').value, 195, 41, { align: 'right' });
-    p.setDrawColor(...G).setLineWidth(.6).line(15, 48, 195, 48);
-    p.setFillColor(...L).roundedRect(15, 54, 88, 34, 2, 2, 'F').roundedRect(107, 54, 88, 34, 2, 2, 'F');
-    p.setFont('helvetica', 'bold').setFontSize(7.5).setTextColor(...M);
-    tx('BILLED TO', 20, 61);
-    tx('PURCHASE & WARRANTY', 112, 61);
-    p.setFontSize(12).setTextColor(...T);
-    tx($('cn').value.trim(), 20, 68);
+    p.setDrawColor(...G).setLineWidth(.6).line(15, hy, 195, hy);
+    const T0 = hy + 6;   // top of the two boxes (moves down if the shop address is long)
+    p.setFont('helvetica', 'bold').setFontSize(12);
+    const nm = p.splitTextToSize($('cn').value.trim(), 78);   // customer name (wraps if long)
+    p.setFont('helvetica', 'normal').setFontSize(9);
     const ln = [];
     if ($('cp').value)
         ln.push('Ph: ' + $('cp').value);
-    ln.push(...p.splitTextToSize($('ca').value, 78));
+    ln.push(...p.splitTextToSize($('ca').value, 78));   // FULL customer address (every line is printed)
+    const ay = T0 + 14 + (nm.length - 1) * 5.3 + 6;   // y position where the address starts
+    const boxH = Math.max(34, ay - T0 + ln.length * 3.8 + 2);   // boxes grow to fit the whole address
+    p.setFillColor(...L).roundedRect(15, T0, 88, boxH, 2, 2, 'F').roundedRect(107, T0, 88, boxH, 2, 2, 'F');
+    p.setFont('helvetica', 'bold').setFontSize(7.5).setTextColor(...M);
+    tx('BILLED TO', 20, T0 + 7);
+    tx('PURCHASE & WARRANTY', 112, T0 + 7);
+    p.setFontSize(12).setTextColor(...T);
+    p.text(nm, 20, T0 + 14);
     p.setFont('helvetica', 'normal').setFontSize(9).setTextColor(90);
-    p.text(ln.slice(0, 3), 20, 74);
-    tx('Date of Purchase', 112, 72);
-    tx('Warranty Valid Till', 112, 82);
-    [[$('pd').value, 72], [$('wd').value, 82]].forEach(([v, y]) => {
+    p.text(ln, 20, ay);
+    tx('Date of Purchase', 112, T0 + 18);
+    tx('Warranty Valid Till', 112, T0 + 28);
+    [[$('pd').value, T0 + 18], [$('wd').value, T0 + 28]].forEach(([v, y]) => {
         if (v) {
             p.setFont('helvetica', 'bold').setTextColor(...T);
             tx(fd(v), 190, y, { align: 'right' });
@@ -545,7 +557,7 @@ function mkpdf(d) {
         else
             p.setDrawColor(150).setLineWidth(.2).line(148, y + .5, 190, y + .5);
     });
-    let y = 96;
+    let y = T0 + boxH + 8;   // the item table starts below the boxes
     p.setFillColor(238, 241, 246).rect(15, y, 180, 8, 'F');
     p.setTextColor(...T).setFont('helvetica', 'bold').setFontSize(9);
     tx('#', 19, y + 5.4);
@@ -592,6 +604,14 @@ function mkpdf(d) {
     p.setTextColor(...T).setFont('helvetica', 'bold').setFontSize(12);
     tx('TOTAL', 125, y + 1.5);
     tx('Rs. ' + f(d.total), 191, y + 1.5, { align: 'right' });
+    if (d.adv) {   // Advance Paid + Due Amount (only when an advance is entered)
+        y += 10;
+        row('Advance Paid', 'Rs. ' + f(d.adv));
+        p.setFillColor(...L).roundedRect(120, y - 5, 75, 10, 2, 2, 'F');
+        p.setTextColor(...T).setFont('helvetica', 'bold').setFontSize(11);
+        tx('DUE AMOUNT', 125, y + 1.5);
+        tx('Rs. ' + f(d.due), 191, y + 1.5, { align: 'right' });
+    }
     y += 14;
     if (nt) {
         p.setFont('helvetica', 'bold').setFontSize(7.5).setTextColor(...M);
@@ -634,7 +654,7 @@ function sheet(silent) {
         return;
     const body = {
         invoice: no, purchaseDate: fd($('pd').value), warrantyTill: fd($('wd').value), customer: $('cn').value.trim(), phone: $('cp').value, address: $('ca').value,
-        items: d.it.map(i => `${i.d} x${i.q} @${i.r}${i.p ? ' (-' + i.p + '%)' : ''}`).join('; '), subtotal: d.sub, discount: d.ds, total: d.total, payment: $('pay').value
+        items: d.it.map(i => `${i.d} x${i.q} @${i.r}${i.p ? ' (-' + i.p + '%)' : ''}`).join('; '), subtotal: d.sub, discount: d.ds, total: d.total, payment: $('pay').value, advance: d.adv, due: d.due
     };
     fetch(c.url, {
         method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body)
@@ -687,6 +707,7 @@ async function share() {
 function reset() {
     ['cn', 'cp', 'ca', 'wd'].forEach(i => $(i).value = '');
     $('ds').value = 0;
+    $('adv').value = 0;
     $('pd').value = ymd(new Date());
     $('items').innerHTML = '';
     $('no').value = nextNo();
@@ -738,7 +759,7 @@ const bills = () => {
 function saveBill() {
     const d = data(), no = $('no').value;
     const b = {
-        no, cn: $('cn').value.trim(), cp: $('cp').value, ca: $('ca').value, pd: $('pd').value, wd: $('wd').value, ds: $('ds').value, pay: $('pay').value, nt: $('nt').value, items: d.it.map(i => ({
+        no, cn: $('cn').value.trim(), cp: $('cp').value, ca: $('ca').value, pd: $('pd').value, wd: $('wd').value, ds: $('ds').value, adv: $('adv').value, pay: $('pay').value, nt: $('nt').value, items: d.it.map(i => ({
             d: i.d, q: i.q, r: i.r, p: i.p
         })), total: d.total, ts: Date.now()
     };
@@ -786,6 +807,7 @@ function openBill(no) {
     $('pd').value = b.pd;
     $('wd').value = b.wd;
     $('ds').value = b.ds;
+    $('adv').value = b.adv || 0;
     $('pay').value = b.pay;
     $('nt').value = b.nt;
     $('items').innerHTML = '';
