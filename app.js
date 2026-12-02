@@ -166,7 +166,9 @@ function mkpdf(d) {
     p.setFont('helvetica', 'normal').setFontSize(11).setTextColor(110);
     tx(c.tag, 15, 33);
     p.setFont('helvetica', 'normal').setFontSize(9).setTextColor(110);
-    p.text(p.splitTextToSize(c.addr + (c.ph ? '\nPh: ' + c.ph : ''), 90), 15, 40);
+    const al = p.splitTextToSize(c.addr + (c.ph ? '\nPh: ' + c.ph : ''), 90);   // shop address (all lines)
+    p.text(al, 15, 40);
+    const hy = Math.max(48, 40 + al.length * 3.8 + 1);   // the gold line moves down if the address is long
     p.setTextColor(...M).setFont('helvetica', 'bold').setFontSize(22);
     tx('INVOICE', 195, 26, { align: 'right' });
     p.setFont('helvetica', 'normal').setFontSize(9).setTextColor(110);
@@ -175,22 +177,28 @@ function mkpdf(d) {
     p.setFont('helvetica', 'bold').setTextColor(...T);
     tx($('no').value, 195, 35, { align: 'right' });
     tx($('pay').value, 195, 41, { align: 'right' });
-    p.setDrawColor(...G).setLineWidth(.6).line(15, 48, 195, 48);
-    p.setFillColor(...L).roundedRect(15, 54, 88, 34, 2, 2, 'F').roundedRect(107, 54, 88, 34, 2, 2, 'F');
-    p.setFont('helvetica', 'bold').setFontSize(7.5).setTextColor(...M);
-    tx('BILLED TO', 20, 61);
-    tx('PURCHASE & WARRANTY', 112, 61);
-    p.setFontSize(12).setTextColor(...T);
-    tx($('cn').value.trim(), 20, 68);
+    p.setDrawColor(...G).setLineWidth(.6).line(15, hy, 195, hy);
+    const T0 = hy + 6;   // top of the two boxes (moves down if the shop address is long)
+    p.setFont('helvetica', 'bold').setFontSize(12);
+    const nm = p.splitTextToSize($('cn').value.trim(), 78);   // customer name (wraps if long)
+    p.setFont('helvetica', 'normal').setFontSize(9);
     const ln = [];
     if ($('cp').value)
         ln.push('Ph: ' + $('cp').value);
-    ln.push(...p.splitTextToSize($('ca').value, 78));
+    ln.push(...p.splitTextToSize($('ca').value, 78));   // FULL customer address (every line is printed)
+    const ay = T0 + 14 + (nm.length - 1) * 5.3 + 6;   // y position where the address starts
+    const boxH = Math.max(34, ay - T0 + ln.length * 3.8 + 2);   // boxes grow to fit the whole address
+    p.setFillColor(...L).roundedRect(15, T0, 88, boxH, 2, 2, 'F').roundedRect(107, T0, 88, boxH, 2, 2, 'F');
+    p.setFont('helvetica', 'bold').setFontSize(7.5).setTextColor(...M);
+    tx('BILLED TO', 20, T0 + 7);
+    tx('PURCHASE & WARRANTY', 112, T0 + 7);
+    p.setFontSize(12).setTextColor(...T);
+    p.text(nm, 20, T0 + 14);
     p.setFont('helvetica', 'normal').setFontSize(9).setTextColor(90);
-    p.text(ln.slice(0, 3), 20, 74);
-    tx('Date of Purchase', 112, 72);
-    tx('Warranty Valid Till', 112, 82);
-    [[$('pd').value, 72], [$('wd').value, 82]].forEach(([v, y]) => {
+    p.text(ln, 20, ay);
+    tx('Date of Purchase', 112, T0 + 18);
+    tx('Warranty Valid Till', 112, T0 + 28);
+    [[$('pd').value, T0 + 18], [$('wd').value, T0 + 28]].forEach(([v, y]) => {
         if (v) {
             p.setFont('helvetica', 'bold').setTextColor(...T);
             tx(fd(v), 190, y, { align: 'right' });
@@ -198,7 +206,7 @@ function mkpdf(d) {
         else
             p.setDrawColor(150).setLineWidth(.2).line(148, y + .5, 190, y + .5);
     });
-    let y = 96;
+    let y = T0 + boxH + 8;   // the item table starts below the boxes
     p.setFillColor(238, 241, 246).rect(15, y, 180, 8, 'F');
     p.setTextColor(...T).setFont('helvetica', 'bold').setFontSize(9);
     tx('#', 19, y + 5.4);
