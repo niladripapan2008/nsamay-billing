@@ -17,15 +17,18 @@
   <div class="r2"><div><label>WhatsApp / phone</label><input id="cp" type="tel" placeholder="98XXXXXXXX"></div><div><label>Invoice no.</label><input id="no"></div></div>
   <label>Address (optional)</label><textarea id="ca" rows="2"></textarea></div>
  <!-- Step 2: date of purchase and warranty -->
-<div class="card"><h3><em>2</em>Purchase &amp; Warranty</h3>
+<div class="card"><h3><em>2</em>Purchase, Warranty &amp; Delivery</h3>
   <div class="r2"><div><label>Date of purchase</label><input id="pd" type="date"></div><div><label>Warranty valid till</label><input id="wd" type="date"></div></div>
   <div class="chips"><button class="ch" onclick="wm(3)">+3 months</button><button class="ch" onclick="wm(6)">+6 months</button><button class="ch" onclick="wm(12)">+1 year</button><button class="ch" onclick="wm(24)">+2 years</button><button class="ch" onclick="wm(0)">Clear</button></div>
-  <div class="hint">Leave a date empty and the bill prints a blank line so you can write it by hand.</div></div>
+  <div class="hint">Leave a date empty and the bill prints a blank line so you can write it by hand.</div>
+  <div class="r2"><div><label>Delivery status</label><select id="dst"><option>Not yet delivered</option><option>Delivered</option><option>Delayed</option></select></div><div><label>Delivery date</label><input id="dd" type="date"></div></div></div>
  <!-- Step 3: items, discount, payment, notes -->
 <div class="card"><h3><em>3</em>Items</h3><div class="it ith"><span>Item</span><span>Qty</span><span>Rate (₹)</span><span>Disc %</span><span class="am">Amount</span><span></span></div>
 <div id="items"></div><button class="o" onclick="addRow()">+ Add item</button>
   <div class="r2"><div><label>Extra discount (₹, optional)</label><input id="ds" type="number" min="0" value="0"></div><div><label>Payment mode</label><select id="pay"><option>Cash</option><option>UPI</option><option>Card</option><option>Bank Transfer</option></select></div></div>
-  <label>Advance paid (₹, optional)</label><input id="adv" type="number" min="0" value="0">
+  <label>Payment status</label>
+  <div class="seg"><input type="radio" name="pst" id="pst1" value="Full Paid" checked><label for="pst1">Full Paid</label><input type="radio" name="pst" id="pst2" value="Advance Paid"><label for="pst2">Only Advance Paid</label><input type="radio" name="pst" id="pst3" value="Not Paid Yet"><label for="pst3">Not Paid Yet</label></div>
+  <div id="advbox"><label>Advance amount paid (₹)</label><input id="adv" type="number" min="0" value="0"></div>
   <label>Terms &amp; notes</label><textarea id="nt" rows="2">Warranty valid only with this invoice.
 Goods once sold will not be taken back.</textarea></div>
  <!-- Action buttons -->
@@ -36,6 +39,8 @@ Goods once sold will not be taken back.</textarea></div>
   <label>Address</label><textarea id="s_addr" rows="2"></textarea>
   <label>Shop phone</label><input id="s_ph">
   <label>Google Sheet link (Apps Script Web App URL)</label><input id="s_url" placeholder="https://script.google.com/macros/s/.../exec">
+  <button type="button" class="o" style="margin-top:12px" onclick="testSheet()">Test connection</button>
+  <div class="hint">Tip: write the link once in <b>config.js</b> and it works on every phone/computer without typing it again.</div>
   <label>Change stamp image (transparent PNG works best)</label><input id="s_stamp" type="file" accept="image/*"></details></div>
 </div>
 <!-- Live preview of the bill -->
@@ -46,4 +51,5 @@ Goods once sold will not be taken back.</textarea></div>
 <div id="toast"></div>
 <!-- stamp.js = stamp image, app.js = all the logic -->
 <script src="stamp.js"></script>
+<script src="config.js"></script>
 <script src="app.js"></script></body></html>
