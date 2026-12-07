@@ -117,9 +117,10 @@ function data() {
     const sub = it.reduce((s, i) => s + i.g, 0), itemDs = it.reduce((s, i) => s + i.x, 0);
     const extra = Math.min(Math.max(+$('ds').value || 0, 0), sub - itemDs), ds = itemDs + extra;
     const total = sub - ds;
-    const adv = Math.min(Math.max(+$('adv').value || 0, 0), total);   // advance paid (cannot be more than the total)
+    const st = pst();   // payment status: Full Paid / Advance Paid / Not Paid Yet
+    const adv = st === 'Full Paid' ? total : st === 'Not Paid Yet' ? 0 : Math.min(Math.max(+$('adv').value || 0, 0), total);   // amount paid so far
     return {
-        it, sub, itemDs, extra, ds, total, adv, due: total - adv   // due = amount still to be paid
+        it, sub, itemDs, extra, ds, total, adv, due: total - adv, st   // due = amount still to be paid, st = payment status
     };
 }
 // ============================================================
@@ -128,16 +129,32 @@ function data() {
 // draw() rebuilds the bill HTML every time you type. Edit this to change how the bill looks on screen.
 const fld = v => v ? `<b>${fd(v)}</b>` : '<u class="bl"></u>';
 function draw() {
+    $('advbox').style.display = pst() === 'Advance Paid' ? '' : 'none';   // advance amount box only for "Advance Paid"
     const d = data(), c = cfg();
     $('prev').innerHTML = `<div class="ph"><div><div class="brand">${esc(c.name.toUpperCase())}</div><div class="by">${esc(c.tag)}</div><div class="ad">${esc(c.addr)}${c.ph ? '\nPh: ' + esc(c.ph) : ''}</div></div>
-<div class="inv"><div class="it2">INVOICE</div><div><span>Invoice No.</span><b>${esc($('no').value)}</b></div><div><span>Payment</span><b>${$('pay').value}</b></div></div></div><hr>
+<div class="inv"><div class="it2">INVOICE</div><div><span>Invoice No.</span><b>${esc($('no').value)}</b></div><div><span>Payment</span><b>${$('pay').value}</b></div><div><span>Status</span><b class="pill ${PAY_CLASS[d.st]}">${PAY_LABEL[d.st]}</b></div></div></div><hr>
 <div class="bx"><div><h4>Billed to</h4><b style="font-size:15px">${esc($('cn').value) || '<i style="color:#bbb;font-weight:400">Customer name</i>'}</b><div class="pre">${$('cp').value ? 'Ph: ' + esc($('cp').value) + '\n' : ''}${esc($('ca').value)}</div></div>
 <div><h4>Purchase &amp; warranty</h4><p><span>Date of purchase</span>${fld($('pd').value)}</p><p><span>Warranty valid till</span>${fld($('wd').value)}</p></div></div>
 <table><tr><th>#</th><th>DESCRIPTION</th><th class="n">QTY</th><th class="n">RATE</th><th class="n">DISC %</th><th class="n">AMOUNT</th></tr>
 ${d.it.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.d)}</td><td class="n">${i.q}</td><td class="n">${f(i.r)}</td><td class="n">${i.p ? i.p + '%' : '–'}</td><td class="n">${f(i.a)}</td></tr>`).join('') || '<tr><td colspan="6" style="color:#bbb;text-align:center">Add items to see them here</td></tr>'}</table>
-<div class="tt"><div><span>Subtotal</span><span>₹ ${f(d.sub)}</span></div>${d.extra ? `<div><span>Extra Discount</span><span>- ₹ ${f(d.extra)}</span></div>` : ''}${d.ds ? `<div><span>Total Discount</span><span>- ₹ ${f(d.ds)}</span></div>` : ''}<div class="g"><span>TOTAL</span><span>₹ ${f(d.total)}</span></div>${d.adv ? `<div><span>Advance Paid</span><span>₹ ${f(d.adv)}</span></div><div class="due"><span>DUE AMOUNT</span><span>₹ ${f(d.due)}</span></div>` : ''}</div>
+<div class="tt"><div><span>Subtotal</span><span>₹ ${f(d.sub)}</span></div>${d.extra ? `<div><span>Extra Discount</span><span>- ₹ ${f(d.extra)}</span></div>` : ''}${d.ds ? `<div><span>Total Discount</span><span>- ₹ ${f(d.ds)}</span></div>` : ''}<div class="g"><span>TOTAL</span><span>₹ ${f(d.total)}</span></div>${payLines(d).map(l => `<div${l[2] ? ' class="due"' : ''}><span>${l[0]}</span><span>₹ ${f(l[1])}</span></div>`).join('')}</div>
 <div class="ft"><div class="nt">${$('nt').value.trim() ? '<h4>Terms &amp; notes</h4>' + esc($('nt').value) : ''}</div><div class="sg"><img class="stp" src="${stamp()}"><div class="sl">Authorised Signatory</div></div></div>
 <div class="th">Thank you for shopping with ${esc(c.name)} ${esc(c.tag)}</div>`;
+}
+// ---- Payment status helpers ----
+// pst() = the selected payment status. The three options are the 3 big buttons in step 3.
+const pst = () => document.querySelector('input[name="pst"]:checked').value;
+const PAY_LABEL = { 'Full Paid': 'PAID', 'Advance Paid': 'ADVANCE PAID', 'Not Paid Yet': 'NOT PAID YET' };   // text printed on the bill
+const PAY_CLASS = { 'Full Paid': 'ok', 'Advance Paid': 'adv', 'Not Paid Yet': 'no' };   // colour of the badge on screen
+const PAY_RGB = { 'Full Paid': [26, 127, 68], 'Advance Paid': [160, 105, 0], 'Not Paid Yet': [180, 35, 35] };   // colour in the PDF
+const billStatus = b => b.st || (b.adv > 0 ? 'Advance Paid' : 'Full Paid');   // for bills saved before this feature
+// Lines printed after TOTAL: [label, amount, isDue]
+function payLines(d) {
+    const L = [];
+    if (d.adv > 0)
+        L.push([d.st === 'Full Paid' ? 'Amount Paid' : 'Advance Paid', d.adv, 0]);
+    L.push(['DUE AMOUNT', d.due, 1]);
+    return L;
 }
 // Validation: customer name and at least one item are required before making a PDF
 function ok() {
@@ -148,6 +165,11 @@ function ok() {
     }
     if (!data().it.length) {
         toast('Add at least one item');
+        return false;
+    }
+    if (pst() === 'Advance Paid' && !(+$('adv').value > 0)) {
+        toast('Enter the advance amount, or choose another payment status');
+        $('adv').focus();
         return false;
     }
     return true;
@@ -172,11 +194,14 @@ function mkpdf(d) {
     p.setTextColor(...M).setFont('helvetica', 'bold').setFontSize(22);
     tx('INVOICE', 195, 26, { align: 'right' });
     p.setFont('helvetica', 'normal').setFontSize(9).setTextColor(110);
-    tx('Invoice No.', 150, 35);
-    tx('Payment', 150, 41);
+    tx('Invoice No.', 150, 33);
+    tx('Payment', 150, 38.5);
+    tx('Status', 150, 44);
     p.setFont('helvetica', 'bold').setTextColor(...T);
-    tx($('no').value, 195, 35, { align: 'right' });
-    tx($('pay').value, 195, 41, { align: 'right' });
+    tx($('no').value, 195, 33, { align: 'right' });
+    tx($('pay').value, 195, 38.5, { align: 'right' });
+    p.setTextColor(...PAY_RGB[d.st]);
+    tx(PAY_LABEL[d.st], 195, 44, { align: 'right' });   // PAID / ADVANCE PAID / NOT PAID YET
     p.setDrawColor(...G).setLineWidth(.6).line(15, hy, 195, hy);
     const T0 = hy + 6;   // top of the two boxes (moves down if the shop address is long)
     p.setFont('helvetica', 'bold').setFontSize(12);
@@ -253,14 +278,17 @@ function mkpdf(d) {
     p.setTextColor(...T).setFont('helvetica', 'bold').setFontSize(12);
     tx('TOTAL', 125, y + 1.5);
     tx('Rs. ' + f(d.total), 191, y + 1.5, { align: 'right' });
-    if (d.adv) {   // Advance Paid + Due Amount (only when an advance is entered)
-        y += 10;
-        row('Advance Paid', 'Rs. ' + f(d.adv));
-        p.setFillColor(...L).roundedRect(120, y - 5, 75, 10, 2, 2, 'F');
-        p.setTextColor(...T).setFont('helvetica', 'bold').setFontSize(11);
-        tx('DUE AMOUNT', 125, y + 1.5);
-        tx('Rs. ' + f(d.due), 191, y + 1.5, { align: 'right' });
-    }
+    y += 10;
+    payLines(d).forEach(([label, amt, isDue]) => {   // Amount Paid / Advance Paid, then DUE AMOUNT
+        if (isDue) {
+            p.setFillColor(...L).roundedRect(120, y - 5, 75, 10, 2, 2, 'F');
+            p.setTextColor(...T).setFont('helvetica', 'bold').setFontSize(11);
+            tx(label, 125, y + 1.5);
+            tx('Rs. ' + f(amt), 191, y + 1.5, { align: 'right' });
+        }
+        else
+            row(label, 'Rs. ' + f(amt));
+    });
     y += 14;
     if (nt) {
         p.setFont('helvetica', 'bold').setFontSize(7.5).setTextColor(...M);
@@ -289,28 +317,48 @@ function mkpdf(d) {
 // 7. GOOGLE SHEETS
 // ============================================================
 // Sends the bill as one row to your Google Apps Script web app (see Code.gs)
+// The Google Sheet link: typed in Shop settings, or written once in config.js
+function sheetUrl() {
+    return $('s_url').value.trim() || (typeof SHEET_URL !== 'undefined' ? SHEET_URL : '');
+}
 function sheet(silent) {
-    const c = cfg(), d = data();
-    if (!c.url) {
+    const url = sheetUrl();
+    if (!url) {
         if (!silent)
-            toast('Add your Google Sheet link in Shop settings');
+            toast('Add your Google Sheet link in Shop settings (or config.js)');
         return;
     }
     if (!silent && !ok())
         return;
-    const no = $('no').value;
-    if (silent && ls('saved_' + no))
-        return;
+    const d = data();
+    // This is exactly what is sent to the sheet (see Code.gs). Dates go as yyyy-mm-dd.
     const body = {
-        invoice: no, purchaseDate: fd($('pd').value), warrantyTill: fd($('wd').value), customer: $('cn').value.trim(), phone: $('cp').value, address: $('ca').value,
-        items: d.it.map(i => `${i.d} x${i.q} @${i.r}${i.p ? ' (-' + i.p + '%)' : ''}`).join('; '), subtotal: d.sub, discount: d.ds, total: d.total, payment: $('pay').value, advance: d.adv, due: d.due
+        invoice: $('no').value, purchaseDate: $('pd').value, warrantyTill: $('wd').value,
+        customer: $('cn').value.trim(), phone: $('cp').value, address: $('ca').value,
+        items: d.it.map(i => `${i.d} x${i.q} @${i.r}${i.p ? ' (-' + i.p + '%)' : ''}`).join('; '),
+        subtotal: d.sub, discount: d.ds, total: d.total, payment: $('pay').value,
+        payStatus: d.st, paid: d.adv, due: d.due,
+        deliveryStatus: $('dst').value, deliveryDate: $('dd').value
     };
-    fetch(c.url, {
+    fetch(url, {
         method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body)
-    }).then(() => {
-        ls('saved_' + no, '1');
-        toast('Saved to Google Sheet ✓');
-    }).catch(() => toast('Could not save to Google Sheet'));
+    }).then(() => toast('Sent to Google Sheet ✓')).catch(() => toast('Could not reach Google Sheet'));
+}
+// "Test connection" button in Shop settings
+async function testSheet() {
+    const url = sheetUrl();
+    if (!url) {
+        toast('Paste your Google Sheet link first');
+        return;
+    }
+    try {
+        const r = await fetch(url + (url.includes('?') ? '&' : '?') + 'action=ping');
+        const j = await r.json();
+        toast(j.ok ? 'Connected to Google Sheet ✓' : 'The link answered, but not like Samay Billing');
+    }
+    catch (e) {
+        toast('Could not connect. Check the link and that access is set to "Anyone"');
+    }
 }
 // ============================================================
 // 8. DOWNLOAD & WHATSAPP
@@ -357,6 +405,9 @@ function reset() {
     ['cn', 'cp', 'ca', 'wd'].forEach(i => $(i).value = '');
     $('ds').value = 0;
     $('adv').value = 0;
+    document.querySelector('input[name="pst"][value="Full Paid"]').checked = true;
+    $('dst').value = 'Not yet delivered';
+    $('dd').value = '';
     $('pd').value = ymd(new Date());
     $('items').innerHTML = '';
     $('no').value = nextNo();
@@ -408,7 +459,7 @@ const bills = () => {
 function saveBill() {
     const d = data(), no = $('no').value;
     const b = {
-        no, cn: $('cn').value.trim(), cp: $('cp').value, ca: $('ca').value, pd: $('pd').value, wd: $('wd').value, ds: $('ds').value, adv: $('adv').value, pay: $('pay').value, nt: $('nt').value, items: d.it.map(i => ({
+        no, cn: $('cn').value.trim(), cp: $('cp').value, ca: $('ca').value, pd: $('pd').value, wd: $('wd').value, ds: $('ds').value, adv: $('adv').value, st: pst(), dst: $('dst').value, dd: $('dd').value, pay: $('pay').value, nt: $('nt').value, items: d.it.map(i => ({
             d: i.d, q: i.q, r: i.r, p: i.p
         })), total: d.total, ts: Date.now()
     };
@@ -440,7 +491,7 @@ function renderHist() {
         const g = list.filter(b => mk(b) === k), t = g.reduce((s, b) => s + b.total, 0);
         return `<div class="mh"><b>${ml(k)}</b><span>${g.length} bill${g.length > 1 ? 's' : ''} · ₹ ${f(t)}</span></div>` + g.map(b => {
             const n = encodeURIComponent(b.no);
-            return `<div class="bi"><div><b>${esc(b.cn)}</b><div class="hint">${esc(b.no)} · ${fd(b.pd) || '—'}${b.wd ? ' · Warranty till ' + fd(b.wd) : ''}</div></div><div class="bt">₹ ${f(b.total)}</div><div class="ba"><button class="ch" data-a="open" data-n="${n}">Open / edit</button><button class="ch" data-a="pdf" data-n="${n}">Download PDF</button><button class="ch" data-a="del" data-n="${n}">Delete</button></div></div>`;
+            return `<div class="bi"><div><b>${esc(b.cn)}</b><div class="hint">${esc(b.no)} · ${fd(b.pd) || '—'}${b.wd ? ' · Warranty till ' + fd(b.wd) : ''} · ${billStatus(b)}</div></div><div class="bt">₹ ${f(b.total)}</div><div class="ba"><button class="ch" data-a="open" data-n="${n}">Open / edit</button><button class="ch" data-a="pdf" data-n="${n}">Download PDF</button><button class="ch" data-a="del" data-n="${n}">Delete</button></div></div>`;
         }).join('');
     }).join('');
 }
@@ -457,6 +508,9 @@ function openBill(no) {
     $('wd').value = b.wd;
     $('ds').value = b.ds;
     $('adv').value = b.adv || 0;
+    document.querySelector(`input[name="pst"][value="${billStatus(b)}"]`).checked = true;
+    $('dst').value = b.dst || 'Not yet delivered';
+    $('dd').value = b.dd || '';
     $('pay').value = b.pay;
     $('nt').value = b.nt;
     $('items').innerHTML = '';
