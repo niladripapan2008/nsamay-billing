@@ -39,6 +39,7 @@ Goods once sold will not be taken back.</textarea></div>
   <label>Address</label><textarea id="s_addr" rows="2"></textarea>
   <label>Shop phone</label><input id="s_ph">
   <label>Google Sheet link (Apps Script Web App URL)</label><input id="s_url" placeholder="https://script.google.com/macros/s/.../exec">
+  <label>Access PIN (same as <b>PIN</b> in Code.gs – protects your customers' data)</label><input id="s_pin" type="password" autocomplete="off" placeholder="leave empty if you did not set a PIN">
   <button type="button" class="o" style="margin-top:12px" onclick="testSheet()">Test connection</button>
   <div class="hint">Tip: write the link once in <b>config.js</b> and it works on every phone/computer without typing it again.</div>
   <label>Change stamp image (transparent PNG works best)</label><input id="s_stamp" type="file" accept="image/*"></details></div>
@@ -47,9 +48,13 @@ Goods once sold will not be taken back.</textarea></div>
 <div class="pv"><h3>Live preview</h3><div class="paper" id="prev"></div></div>
 </div>
 <!-- BILL HISTORY SCREEN -->
-<div class="hv" id="hist" style="display:none"><div class="hf"><input id="hq" placeholder="Search customer, phone or invoice no." oninput="renderHist()"><select id="hm" onchange="renderHist()"></select></div><div id="hl"></div></div>
+<div class="hv" id="hist" style="display:none"><div class="hf"><input id="hq" placeholder="Search customer, phone or invoice no." oninput="renderHist()"><select id="hm" onchange="renderHist()"></select></div><div id="hstat" class="hstat">Checking Google Sheet…</div>
+<div class="hbar"><button class="ch" onclick="syncHistory(false)">↻ Refresh from Google Sheet</button><button class="ch" onclick="exportBackup()">⬇ Export backup</button><button class="ch" onclick="$('bk_in').click()">⬆ Import backup</button><input type="file" id="bk_in" accept=".json,application/json" style="display:none" onchange="importBackup(this.files[0]);this.value=''"></div>
+<div class="hint">Bills are saved in your Google Sheet, so every phone and computer shows the same history. Backup files are optional.</div>
+<div id="hl"></div></div>
 <div id="toast"></div>
 <!-- stamp.js = stamp image, app.js = all the logic -->
 <script src="stamp.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script></body></html>
+
