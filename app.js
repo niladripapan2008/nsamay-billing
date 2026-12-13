@@ -42,12 +42,12 @@ const stamp = () => ls('stamp') || STAMP;
 // cfg() reads the settings boxes; loadCfg() fills them from the browser memory
 function cfg() {
     return {
-        name: $('s_name').value || 'SAMAY', tag: $('s_tag').value, addr: $('s_addr').value, ph: $('s_ph').value, url: $('s_url').value.trim()
+        name: $('s_name').value || 'SAMAY', tag: $('s_tag').value, addr: $('s_addr').value, ph: $('s_ph').value, url: $('s_url').value.trim(), pin: $('s_pin').value.trim()
     };
 }
 function loadCfg() {
     let c = {
-        name: 'SAMAY', tag: 'by Niladri', addr: 'Kolkata, West Bengal', ph: '', url: ''
+        name: 'SAMAY', tag: 'by Niladri', addr: 'Kolkata, West Bengal', ph: '', url: '', pin: ''
     };
     try {
         c = {
@@ -61,13 +61,20 @@ function loadCfg() {
     $('s_addr').value = c.addr;
     $('s_ph').value = c.ph;
     $('s_url').value = c.url;
+    $('s_pin').value = c.pin || '';
 }
 // ============================================================
 // 3. INVOICE NUMBER
 // ============================================================
 // Change the prefix "SAM-" below if you want a different invoice number style
-function nextNo() {
-    return 'SAM-' + String(+ls('invn') || 1).padStart(4, '0');
+function nextNo() {   // next free number: never re-uses a number that is already in the history
+    let n = +ls('invn') || 1;
+    bills().forEach(b => {
+        const m = String(b.no).match(/(\d+)\s*$/);
+        if (m && +m[1] >= n)
+            n = +m[1] + 1;
+    });
+    return 'SAM-' + String(n).padStart(4, '0');
 }
 // Called after a bill is downloaded/shared: saves it to history and moves the counter to the next number
 function markDone() {
@@ -137,7 +144,7 @@ function draw() {
 <div><h4>Purchase &amp; warranty</h4><p><span>Date of purchase</span>${fld($('pd').value)}</p><p><span>Warranty valid till</span>${fld($('wd').value)}</p></div></div>
 <table><tr><th>#</th><th>DESCRIPTION</th><th class="n">QTY</th><th class="n">RATE</th><th class="n">DISC %</th><th class="n">AMOUNT</th></tr>
 ${d.it.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.d)}</td><td class="n">${i.q}</td><td class="n">${f(i.r)}</td><td class="n">${i.p ? i.p + '%' : '–'}</td><td class="n">${f(i.a)}</td></tr>`).join('') || '<tr><td colspan="6" style="color:#bbb;text-align:center">Add items to see them here</td></tr>'}</table>
-<div class="tt"><div><span>Subtotal</span><span>₹ ${f(d.sub)}</span></div>${d.extra ? `<div><span>Extra Discount</span><span>- ₹ ${f(d.extra)}</span></div>` : ''}${d.ds ? `<div><span>Total Discount</span><span>- ₹ ${f(d.ds)}</span></div>` : ''}<div class="g"><span>TOTAL</span><span>₹ ${f(d.total)}</span></div>${payLines(d).map(l => `<div${l[2] ? ' class="due"' : ''}><span>${l[0]}</span><span>₹ ${f(l[1])}</span></div>`).join('')}</div>
+<div class="sumrow"><div class="pdst">${d.st === 'Full Paid' ? `<img class="pds" src="${PAID_STAMP}">` : ''}</div><div class="tt"><div><span>Subtotal</span><span>₹ ${f(d.sub)}</span></div>${d.extra ? `<div><span>Extra Discount</span><span>- ₹ ${f(d.extra)}</span></div>` : ''}${d.ds ? `<div><span>Total Discount</span><span>- ₹ ${f(d.ds)}</span></div>` : ''}<div class="g"><span>TOTAL</span><span>₹ ${f(d.total)}</span></div>${payLines(d).map(l => `<div${l[2] ? ' class="due"' : ''}><span>${l[0]}</span><span>₹ ${f(l[1])}</span></div>`).join('')}</div></div>
 <div class="ft"><div class="nt">${$('nt').value.trim() ? '<h4>Terms &amp; notes</h4>' + esc($('nt').value) : ''}</div><div class="sg"><img class="stp" src="${stamp()}"><div class="sl">Authorised Signatory</div></div></div>
 <div class="th">Thank you for shopping with ${esc(c.name)} ${esc(c.tag)}</div>`;
 }
@@ -170,6 +177,13 @@ function ok() {
     if (pst() === 'Advance Paid' && !(+$('adv').value > 0)) {
         toast('Enter the advance amount, or choose another payment status');
         $('adv').focus();
+        return false;
+    }
+    // Safety: never overwrite ANOTHER customer's bill that has the same invoice number
+    const dup = bills().find(b => b.no === $('no').value && b.no !== editing && String(b.cn).toLowerCase() !== $('cn').value.trim().toLowerCase());
+    if (dup) {
+        toast(`Invoice no. ${dup.no} already belongs to ${dup.cn}. Please use a new number.`);
+        $('no').focus();
         return false;
     }
     return true;
@@ -290,17 +304,23 @@ function mkpdf(d) {
             row(label, 'Rs. ' + f(amt));
     });
     y += 14;
-    if (nt) {
-        p.setFont('helvetica', 'bold').setFontSize(7.5).setTextColor(...M);
-        tx('TERMS & NOTES', 15, ty);
-        p.setFont('helvetica', 'normal').setFontSize(8.5).setTextColor(90);
-        p.text(p.splitTextToSize(nt, 95), 15, ty + 5);
+    if (d.st === 'Full Paid') {   // PAID stamp: left of the totals, printed only when the bill is fully paid
+        try {
+            p.addImage(PAID_STAMP, 'PNG', 20, ty - 5, 38, 38 * PAID_RATIO);
+        }
+        catch (e) { }
     }
     if (y > 222) {
         p.addPage();
         y = 20;
     }
     const fy = Math.max(y, 222), im = document.querySelector('#prev .stp'), w = 44, h = w * ((im && im.naturalHeight) || 273) / ((im && im.naturalWidth) || 341);
+    if (nt) {   // Terms & notes: bottom-left, same place as on the screen
+        p.setFont('helvetica', 'bold').setFontSize(7.5).setTextColor(...M);
+        tx('TERMS & NOTES', 15, fy + 4);
+        p.setFont('helvetica', 'normal').setFontSize(8.5).setTextColor(90);
+        p.text(p.splitTextToSize(nt, 100), 15, fy + 9);
+    }
     try {
         p.addImage(stamp(), 'PNG', 147, fy, w, h);
     }
@@ -318,6 +338,13 @@ function mkpdf(d) {
 // ============================================================
 // Sends the bill as one row to your Google Apps Script web app (see Code.gs)
 // The Google Sheet link: typed in Shop settings, or written once in config.js
+const pinVal = () => $('s_pin').value.trim();   // Access PIN typed in Shop settings (must match PIN in Code.gs)
+// Asks the sheet script something (GET): action = ping | list
+async function sheetGet(action) {
+    const u = sheetUrl();
+    const r = await fetch(u + (u.includes('?') ? '&' : '?') + 'action=' + action + '&pin=' + encodeURIComponent(pinVal()));
+    return r.json();
+}
 function sheetUrl() {
     return $('s_url').value.trim() || (typeof SHEET_URL !== 'undefined' ? SHEET_URL : '');
 }
@@ -338,7 +365,9 @@ function sheet(silent) {
         items: d.it.map(i => `${i.d} x${i.q} @${i.r}${i.p ? ' (-' + i.p + '%)' : ''}`).join('; '),
         subtotal: d.sub, discount: d.ds, total: d.total, payment: $('pay').value,
         payStatus: d.st, paid: d.adv, due: d.due,
-        deliveryStatus: $('dst').value, deliveryDate: $('dd').value
+        deliveryStatus: $('dst').value, deliveryDate: $('dd').value,
+        json: JSON.stringify(billRecord()),   // the full bill, so every device can load it into its history
+        pin: pinVal()   // Access PIN (see Code.gs)
     };
     fetch(url, {
         method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body)
@@ -352,9 +381,8 @@ async function testSheet() {
         return;
     }
     try {
-        const r = await fetch(url + (url.includes('?') ? '&' : '?') + 'action=ping');
-        const j = await r.json();
-        toast(j.ok ? 'Connected to Google Sheet ✓' : 'The link answered, but not like Samay Billing');
+        const j = await sheetGet('ping');
+        toast(!j.ok ? 'The link answered, but not like Samay Billing' : j.pinOk === false ? 'Connected, but the Access PIN is wrong' : 'Connected to Google Sheet ✓' + (j.pinRequired ? ' (PIN OK)' : ''));
     }
     catch (e) {
         toast('Could not connect. Check the link and that access is set to "Anyone"');
@@ -402,6 +430,7 @@ async function share() {
 }
 // "New bill" button: clears the form
 function reset() {
+    editing = '';
     ['cn', 'cp', 'ca', 'wd'].forEach(i => $(i).value = '');
     $('ds').value = 0;
     $('adv').value = 0;
@@ -456,16 +485,22 @@ const bills = () => {
     }
 };
 // Saves (or updates) the current bill in history
-function saveBill() {
+let editing = '';   // invoice number of the bill that is now in the form (saved or opened from history)
+// The whole bill as one object - saved in history AND sent to Google Sheets (so history can be restored)
+function billRecord() {
     const d = data(), no = $('no').value;
-    const b = {
+    return {
         no, cn: $('cn').value.trim(), cp: $('cp').value, ca: $('ca').value, pd: $('pd').value, wd: $('wd').value, ds: $('ds').value, adv: $('adv').value, st: pst(), dst: $('dst').value, dd: $('dd').value, pay: $('pay').value, nt: $('nt').value, items: d.it.map(i => ({
             d: i.d, q: i.q, r: i.r, p: i.p
         })), total: d.total, ts: Date.now()
     };
-    const a = bills().filter(x => x.no !== no);
+}
+// Saves (or updates) the current bill in history
+function saveBill() {
+    const b = billRecord(), a = bills().filter(x => x.no !== b.no);
     a.push(b);
     ls('bills', JSON.stringify(a));
+    editing = b.no;
 }
 // Switches between "New bill" and "Bill history" screens
 function tab(n) {
@@ -473,8 +508,10 @@ function tab(n) {
     $('hist').style.display = n === 'hist' ? '' : 'none';
     $('t_new').classList.toggle('on', n === 'new');
     $('t_hist').classList.toggle('on', n === 'hist');
-    if (n === 'hist')
+    if (n === 'hist') {
         renderHist();
+        syncHistory(true);   // get the latest shared history from the Google Sheet
+    }
     scrollTo(0, 0);
 }
 // mk = month key of a bill (2026-11), ml = month name (November 2026)
@@ -501,6 +538,7 @@ function openBill(no) {
     if (!b)
         return;
     $('no').value = b.no;
+    editing = b.no;
     $('cn').value = b.cn;
     $('cp').value = b.cp;
     $('ca').value = b.ca;
@@ -538,10 +576,153 @@ $('hl').onclick = e => {
             return;
         }
         ls('bills', JSON.stringify(bills().filter(x => x.no !== n)));
+        sheetDelete(n);   // also removes it from the Google Sheet
         renderHist();
         toast('Bill deleted');
     }
 };
+// ============================================================
+// 11. SHARED HISTORY  (the Google Sheet is the one history for every phone / computer / e-mail login)
+// ============================================================
+// How it works: every bill is sent to the sheet (with its full data). When the site opens - on ANY device -
+// it loads the bills from the sheet into Bill history. This device also keeps a copy (works offline).
+let lastSync = 0;
+const justDeleted = new Set();   // bills deleted in this session (so they do not flash back before the sheet is updated)
+
+// Turns one Google Sheet row into a history bill. Uses the full bill saved in the sheet ("Bill Data") when there is one,
+// and then applies what the sheet says NOW for payment and delivery (you can change those in the sheet).
+function fromSheetRow(x) {
+    let b = null;
+    try {
+        b = JSON.parse(x.json);
+    }
+    catch (e) { }
+    if (!b || !b.no) {   // older rows without "Bill Data": rebuild from the columns
+        const items = String(x.items || '').split('; ').filter(Boolean).map(s => {   // "Watch x2 @1000 (-10%)"
+            const m = s.match(/^(.*) x([\d.]+) @([\d.]+)(?: \(-([\d.]+)%\))?$/);
+            return m ? { d: m[1], q: +m[2], r: +m[3], p: +(m[4] || 0) } : { d: s, q: 1, r: 0, p: 0 };
+        });
+        const itemDs = items.reduce((s, i) => s + i.q * i.r * i.p / 100, 0);
+        b = {
+            no: x.invoice, cn: x.customer, cp: x.phone, ca: x.address, pd: x.purchaseDate, wd: x.warrantyTill,
+            ds: Math.max(0, Math.round(((+x.discount || 0) - itemDs) * 100) / 100), pay: x.payment || 'Cash',
+            nt: 'Warranty valid only with this invoice.\nGoods once sold will not be taken back.',
+            items, total: +x.total || 0, ts: new Date((x.purchaseDate || '2000-01-01') + 'T00:00:00').getTime()
+        };
+    }
+    b.st = x.payStatus || b.st || 'Full Paid';   // payment + delivery: the sheet is the latest word
+    b.adv = +x.paid || 0;
+    b.dst = x.deliveryStatus || b.dst || 'Not yet delivered';
+    b.dd = x.deliveryDate || '';
+    return b;
+}
+// Sheet bills win - unless the copy on this device was saved later (it is still on its way to the sheet).
+// A bill that was in the sheet before but is gone now was deleted on another device, so it is removed here too.
+function mergeFromSheet(list) {
+    const map = new Map(bills().map(b => [b.no, b])), inSheet = new Set(list.map(s => s.no));
+    let changed = 0;
+    list.forEach(s => {
+        if (justDeleted.has(s.no))
+            return;
+        s.sy = 1;   // sy = "this bill is in the sheet"
+        const l = map.get(s.no);
+        if (!l || !(l.ts > s.ts)) {
+            if (JSON.stringify(l) !== JSON.stringify(s))
+                changed++;
+            map.set(s.no, s);
+        }
+    });
+    [...map.values()].forEach(l => {
+        if (l.sy && !inSheet.has(l.no)) {
+            map.delete(l.no);
+            changed++;
+        }
+    });
+    if (changed)
+        ls('bills', JSON.stringify([...map.values()]));
+    return changed;
+}
+// Loads the shared history from the Google Sheet (when the site opens, when you open Bill history, and on the Refresh button)
+async function syncHistory(silent) {
+    const url = sheetUrl(), st = $('hstat');
+    if (!url) {
+        st.className = 'hstat off';
+        st.innerHTML = '⚠ Not connected to a Google Sheet – history is saved only in this browser. Put your Sheet link in <b>config.js</b> (see README) to share it on every device.';
+        if (!silent)
+            toast('Add your Google Sheet link first (config.js or Shop settings)');
+        return 0;
+    }
+    try {
+        const j = await sheetGet('list');
+        if (!j.ok)
+            throw new Error(j.error === 'wrong pin' ? 'pin' : 'bad');
+        lastSync = Date.now();
+        const n = mergeFromSheet(j.bills.map(fromSheetRow));
+        st.className = 'hstat on';
+        st.textContent = '☁ Connected to Google Sheet – the same history on every phone and computer · ' + j.bills.length + ' bill' + (j.bills.length === 1 ? '' : 's') + ' in the sheet';
+        if (n || !silent)
+            toast(n ? 'History updated from Google Sheet ✓' : 'History is up to date');
+        if (n) {
+            renderHist();
+            if (!$('cn').value && editing === '')
+                $('no').value = nextNo();   // continue after the latest invoice number
+        }
+        return n;
+    }
+    catch (e) {
+        st.className = 'hstat off';
+        st.textContent = e.message === 'pin' ? '🔒 Wrong or missing Access PIN – enter it in Shop settings (same as PIN in Code.gs).' : '⚠ Could not read the Google Sheet – showing the history saved on this device. Check the link, and that Code.gs is the newest version (Deploy → New version).';
+        if (!silent)
+            toast(e.message === 'pin' ? 'Wrong Access PIN' : 'Could not read the Google Sheet');
+        return 0;
+    }
+}
+// Delete button: removes the bill from the Google Sheet too
+function sheetDelete(no) {
+    justDeleted.add(no);
+    const url = sheetUrl();
+    if (url)
+        fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'delete', invoice: no, pin: pinVal() }) }).catch(() => { });
+}
+// ---- Optional: backup file (Export / Import) ----
+// Adds bills from a file that are not in the history yet
+function mergeBills(list) {
+    const have = new Set(bills().map(b => b.no)), add = list.filter(b => b && b.no && !have.has(b.no));
+    if (add.length)
+        ls('bills', JSON.stringify(bills().concat(add)));
+    return add.length;
+}
+function exportBackup() {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(bills())], { type: 'application/json' }));
+    a.download = 'samay-bills-backup-' + ymd(new Date()) + '.json';
+    a.click();
+    toast('Backup file downloaded');
+}
+function importBackup(file) {
+    if (!file)
+        return;
+    const r = new FileReader();
+    r.onload = () => {
+        try {
+            const n = mergeBills(JSON.parse(r.result));
+            renderHist();
+            toast(n ? `Imported ${n} bill${n > 1 ? 's' : ''} ✓` : 'Nothing new in this file');
+        }
+        catch (e) {
+            toast('This is not a valid backup file');
+        }
+    };
+    r.readAsText(file);
+}
 loadCfg();
 reset();
-
+// Ask the browser not to delete our saved data when it is short of space
+if (navigator.storage && navigator.storage.persist)
+    navigator.storage.persist();
+// Load the shared history from the Google Sheet every time the site opens, and again when you come back to the tab
+syncHistory(true);
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - lastSync > 20000)
+        syncHistory(true);
+});
