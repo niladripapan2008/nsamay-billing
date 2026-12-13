@@ -35,7 +35,9 @@ function toast(m) {
     t._t = setTimeout(() => t.classList.remove('on'), 3200);
 }
 // Returns the stamp image: the one you uploaded, or the default from stamp.js
-const stamp = () => ls('stamp') || STAMP;
+// The stamp images come from stamp.js. If that file is missing or old, the bill still draws (just without the stamp).
+const SHOP_STAMP = typeof STAMP !== 'undefined' ? STAMP : '';
+const stamp = () => ls('stamp') || SHOP_STAMP;
 // ============================================================
 // 2. SHOP SETTINGS (name, address, phone, Google Sheet link)
 // ============================================================
@@ -135,7 +137,7 @@ function data() {
 // ============================================================
 // draw() rebuilds the bill HTML every time you type. Edit this to change how the bill looks on screen.
 const fld = v => v ? `<b>${fd(v)}</b>` : '<u class="bl"></u>';
-function draw() {
+function drawBill() {
     $('advbox').style.display = pst() === 'Advance Paid' ? '' : 'none';   // advance amount box only for "Advance Paid"
     const d = data(), c = cfg();
     $('prev').innerHTML = `<div class="ph"><div><div class="brand">${esc(c.name.toUpperCase())}</div><div class="by">${esc(c.tag)}</div><div class="ad">${esc(c.addr)}${c.ph ? '\nPh: ' + esc(c.ph) : ''}</div></div>
@@ -144,7 +146,7 @@ function draw() {
 <div><h4>Purchase &amp; warranty</h4><p><span>Date of purchase</span>${fld($('pd').value)}</p><p><span>Warranty valid till</span>${fld($('wd').value)}</p></div></div>
 <table><tr><th>#</th><th>DESCRIPTION</th><th class="n">QTY</th><th class="n">RATE</th><th class="n">DISC %</th><th class="n">AMOUNT</th></tr>
 ${d.it.map((i, n) => `<tr><td>${n + 1}</td><td>${esc(i.d)}</td><td class="n">${i.q}</td><td class="n">${f(i.r)}</td><td class="n">${i.p ? i.p + '%' : '–'}</td><td class="n">${f(i.a)}</td></tr>`).join('') || '<tr><td colspan="6" style="color:#bbb;text-align:center">Add items to see them here</td></tr>'}</table>
-<div class="sumrow"><div class="pdst">${d.st === 'Full Paid' ? `<img class="pds" src="${PAID_STAMP}">` : ''}</div><div class="tt"><div><span>Subtotal</span><span>₹ ${f(d.sub)}</span></div>${d.extra ? `<div><span>Extra Discount</span><span>- ₹ ${f(d.extra)}</span></div>` : ''}${d.ds ? `<div><span>Total Discount</span><span>- ₹ ${f(d.ds)}</span></div>` : ''}<div class="g"><span>TOTAL</span><span>₹ ${f(d.total)}</span></div>${payLines(d).map(l => `<div${l[2] ? ' class="due"' : ''}><span>${l[0]}</span><span>₹ ${f(l[1])}</span></div>`).join('')}</div></div>
+<div class="tt"><div><span>Subtotal</span><span>₹ ${f(d.sub)}</span></div>${d.extra ? `<div><span>Extra Discount</span><span>- ₹ ${f(d.extra)}</span></div>` : ''}${d.ds ? `<div><span>Total Discount</span><span>- ₹ ${f(d.ds)}</span></div>` : ''}<div class="g"><span>TOTAL</span><span>₹ ${f(d.total)}</span></div>${payLines(d).map(l => `<div${l[2] ? ' class="due"' : ''}><span>${l[0]}</span><span>₹ ${f(l[1])}</span></div>`).join('')}</div>
 <div class="ft"><div class="nt">${$('nt').value.trim() ? '<h4>Terms &amp; notes</h4>' + esc($('nt').value) : ''}</div><div class="sg"><img class="stp" src="${stamp()}"><div class="sl">Authorised Signatory</div></div></div>
 <div class="th">Thank you for shopping with ${esc(c.name)} ${esc(c.tag)}</div>`;
 }
@@ -162,6 +164,17 @@ function payLines(d) {
         L.push([d.st === 'Full Paid' ? 'Amount Paid' : 'Advance Paid', d.adv, 0]);
     L.push(['DUE AMOUNT', d.due, 1]);
     return L;
+}
+// draw() = safe wrapper: if something is wrong the bill area says what, instead of staying blank
+function draw() {
+    try {
+        drawBill();
+    }
+    catch (e) {
+        console.error(e);
+        $('prev').innerHTML = '<div style="color:#b42323;padding:4px"><b>The bill preview could not be drawn.</b><br>' + esc(e.message) +
+            '<br><br>Please upload <b>all</b> the latest files to GitHub (index.html, style.css, app.js, stamp.js, config.js) and press <b>Ctrl + F5</b> (on a phone: close the tab and open the site again).</div>';
+    }
 }
 // Validation: customer name and at least one item are required before making a PDF
 function ok() {
@@ -304,12 +317,6 @@ function mkpdf(d) {
             row(label, 'Rs. ' + f(amt));
     });
     y += 14;
-    if (d.st === 'Full Paid') {   // PAID stamp: left of the totals, printed only when the bill is fully paid
-        try {
-            p.addImage(PAID_STAMP, 'PNG', 20, ty - 5, 38, 38 * PAID_RATIO);
-        }
-        catch (e) { }
-    }
     if (y > 222) {
         p.addPage();
         y = 20;
@@ -322,7 +329,8 @@ function mkpdf(d) {
         p.text(p.splitTextToSize(nt, 100), 15, fy + 9);
     }
     try {
-        p.addImage(stamp(), 'PNG', 147, fy, w, h);
+        if (stamp())
+            p.addImage(stamp(), 'PNG', 147, fy, w, h);
     }
     catch (e) {
     }
