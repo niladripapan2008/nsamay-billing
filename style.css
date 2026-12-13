@@ -238,6 +238,10 @@ button.x, button.x:hover, button.x:active {
 .paper td { padding: 8px; border-bottom: 1px solid #e5e7eb; }
 .paper .n { text-align: right; }
 
+/* PAID stamp sits at the left of the totals (only when Payment status = Full Paid) */
+.paper .sumrow { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 6px; }
+.paper .pdst:empty { display: none; }
+.paper .pds { width: 125px; display: block; margin: 2px 0 0 6px; }
 .paper .tt { margin: 8px 0 0 auto; width: 250px; }
 .paper .tt div { display: flex; justify-content: space-between; padding: 4px 8px; color: #666; }
 /* payment status badge on the bill */
@@ -315,3 +319,11 @@ button.x, button.x:hover, button.x:active {
   .wrap { display: block; padding: 0; }
   .paper { box-shadow: none; animation: none; }
 }
+
+/* history tools: restore / export / import */
+.hbar { display: flex; gap: 12px; flex-wrap: wrap; margin: 14px 0 4px; }
+
+/* cloud status line in Bill history */
+.hstat { margin-top: 12px; padding: 11px 15px; border-radius: 14px; font-size: 12.5px; color: var(--mu); box-shadow: var(--pressed); }
+.hstat.on { color: #1a9450; }
+.hstat.off { color: #b27700; }
