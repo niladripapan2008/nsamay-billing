@@ -192,6 +192,11 @@ function ok() {
         $('adv').focus();
         return false;
     }
+    if ($('ce').value.trim() && !validEmail($('ce').value)) {
+        toast('The customer email address looks wrong - please check it');
+        $('ce').focus();
+        return false;
+    }
     // Safety: never overwrite ANOTHER customer's bill that has the same invoice number
     const dup = bills().find(b => b.no === $('no').value && b.no !== editing && String(b.cn).toLowerCase() !== $('cn').value.trim().toLowerCase());
     if (dup) {
@@ -356,7 +361,19 @@ async function sheetGet(action) {
 function sheetUrl() {
     return $('s_url').value.trim() || (typeof SHEET_URL !== 'undefined' ? SHEET_URL : '');
 }
-function sheet(silent) {
+const MAIL_FROM = 'nsamay.kolkata.india26@gmail.com';   // shown next to the tick box (the real sender is the Google account that owns the script - see Code.gs, SENDER)
+const validEmail = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(e).trim());
+const pdfBase64 = doc => doc.output('datauristring').split('base64,')[1];
+// Remembers in the history that this bill was e-mailed
+function markEmailed(no, text) {
+    const a = bills(), b = a.find(x => x.no === no);
+    if (b) {
+        b.es = text;
+        ls('bills', JSON.stringify(a));
+    }
+}
+// Sends the bill to the Google Sheet. If doc (the PDF) is given and e-mailing is wanted, the Sheet script also e-mails the PDF to the customer.
+function sheet(silent, doc, force) {
     const url = sheetUrl();
     if (!url) {
         if (!silent)
@@ -365,11 +382,12 @@ function sheet(silent) {
     }
     if (!silent && !ok())
         return;
-    const d = data();
+    const d = data(), mail = $('ce').value.trim();
+    const sendMail = !!doc && validEmail(mail) && (force || $('autoem').checked);
     // This is exactly what is sent to the sheet (see Code.gs). Dates go as yyyy-mm-dd.
     const body = {
         invoice: $('no').value, purchaseDate: $('pd').value, warrantyTill: $('wd').value,
-        customer: $('cn').value.trim(), phone: $('cp').value, address: $('ca').value,
+        customer: $('cn').value.trim(), phone: $('cp').value, address: $('ca').value, email: mail,
         items: d.it.map(i => `${i.d} x${i.q} @${i.r}${i.p ? ' (-' + i.p + '%)' : ''}`).join('; '),
         subtotal: d.sub, discount: d.ds, total: d.total, payment: $('pay').value,
         payStatus: d.st, paid: d.adv, due: d.due,
@@ -377,9 +395,54 @@ function sheet(silent) {
         json: JSON.stringify(billRecord()),   // the full bill, so every device can load it into its history
         pin: pinVal()   // Access PIN (see Code.gs)
     };
-    fetch(url, {
-        method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body)
-    }).then(() => toast('Sent to Google Sheet ✓')).catch(() => toast('Could not reach Google Sheet'));
+    if (sendMail) {   // the PDF goes along, the script e-mails it from MAIL_FROM
+        body.emailTo = mail;
+        body.emailPdf = pdfBase64(doc);
+        body.emailName = fname();
+    }
+    const opt = { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) };
+    if (!sendMail)
+        opt.mode = 'no-cors';   // (with an e-mail we want to read the answer, so no "no-cors")
+    const unsure = 'Bill sent - check "Email Status" in your Google Sheet to confirm the e-mail';
+    fetch(url, opt).then(async (r) => {
+        if (!sendMail) {
+            toast('Sent to Google Sheet ✓');
+            return;
+        }
+        let j = null;
+        try {
+            j = await r.json();
+        }
+        catch (e) { }
+        if (j && j.email && j.email.ok) {
+            markEmailed(body.invoice, 'Sent to ' + mail);
+            toast('Bill e-mailed to ' + mail + ' ✓');
+        }
+        else if (j && j.email)
+            toast('E-mail NOT sent: ' + j.email.error);
+        else if (j && j.error === 'wrong pin')
+            toast('Wrong Access PIN - nothing was sent');
+        else
+            toast(unsure);
+    }).catch(() => toast(sendMail ? unsure : 'Could not reach Google Sheet'));
+}
+// "Email bill" button: saves the bill and e-mails the PDF to the customer now
+function emailBill() {
+    if (!ok())
+        return;
+    if (!validEmail($('ce').value)) {
+        toast("Type the customer's email address first");
+        $('ce').focus();
+        return;
+    }
+    if (!sheetUrl()) {
+        toast('Connect your Google Sheet first - e-mails are sent through it (see README)');
+        return;
+    }
+    const doc = mkpdf(data());
+    markDone();
+    sheet(true, doc, true);
+    toast('Sending e-mail…');
 }
 // "Test connection" button in Shop settings
 async function testSheet() {
@@ -403,9 +466,10 @@ async function testSheet() {
 function dl() {
     if (!ok())
         return;
-    mkpdf(data()).save(fname());
+    const doc = mkpdf(data());
+    doc.save(fname());
     markDone();
-    sheet(true);
+    sheet(true, doc);   // also e-mails the PDF if an email address is filled and the tick box is on
     toast('PDF downloaded');
 }
 // WhatsApp button: phones share the PDF directly, computers download it and open a WhatsApp chat
@@ -416,7 +480,7 @@ async function share() {
     const msg = `Hello ${$('cn').value.trim()}, thank you for shopping with ${c.name} ${c.tag}.\nInvoice ${$('no').value} – Total Rs. ${f(d.total)}` + ($('wd').value ? `\nWarranty valid till ${fd($('wd').value)}` : '');
     const file = new File([doc.output('blob')], name, { type: 'application/pdf' });
     markDone();
-    sheet(true);
+    sheet(true, doc);
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
             await navigator.share({
@@ -439,7 +503,7 @@ async function share() {
 // "New bill" button: clears the form
 function reset() {
     editing = '';
-    ['cn', 'cp', 'ca', 'wd'].forEach(i => $(i).value = '');
+    ['cn', 'cp', 'ca', 'wd', 'ce'].forEach(i => $(i).value = '');
     $('ds').value = 0;
     $('adv').value = 0;
     document.querySelector('input[name="pst"][value="Full Paid"]').checked = true;
@@ -500,7 +564,7 @@ function billRecord() {
     return {
         no, cn: $('cn').value.trim(), cp: $('cp').value, ca: $('ca').value, pd: $('pd').value, wd: $('wd').value, ds: $('ds').value, adv: $('adv').value, st: pst(), dst: $('dst').value, dd: $('dd').value, pay: $('pay').value, nt: $('nt').value, items: d.it.map(i => ({
             d: i.d, q: i.q, r: i.r, p: i.p
-        })), total: d.total, ts: Date.now()
+        })), total: d.total, ts: Date.now(), em: $('ce').value.trim()
     };
 }
 // Saves (or updates) the current bill in history
@@ -536,7 +600,7 @@ function renderHist() {
         const g = list.filter(b => mk(b) === k), t = g.reduce((s, b) => s + b.total, 0);
         return `<div class="mh"><b>${ml(k)}</b><span>${g.length} bill${g.length > 1 ? 's' : ''} · ₹ ${f(t)}</span></div>` + g.map(b => {
             const n = encodeURIComponent(b.no);
-            return `<div class="bi"><div><b>${esc(b.cn)}</b><div class="hint">${esc(b.no)} · ${fd(b.pd) || '—'}${b.wd ? ' · Warranty till ' + fd(b.wd) : ''} · ${billStatus(b)}</div></div><div class="bt">₹ ${f(b.total)}</div><div class="ba"><button class="ch" data-a="open" data-n="${n}">Open / edit</button><button class="ch" data-a="pdf" data-n="${n}">Download PDF</button><button class="ch" data-a="del" data-n="${n}">Delete</button></div></div>`;
+            return `<div class="bi"><div><b>${esc(b.cn)}</b><div class="hint">${esc(b.no)} · ${fd(b.pd) || '—'}${b.wd ? ' · Warranty till ' + fd(b.wd) : ''} · ${billStatus(b)}${b.es ? ' · ✉ ' + esc(b.es) : b.em ? ' · ✉ ' + esc(b.em) : ''}</div></div><div class="bt">₹ ${f(b.total)}</div><div class="ba"><button class="ch" data-a="open" data-n="${n}">Open / edit</button><button class="ch" data-a="pdf" data-n="${n}">Download PDF</button><button class="ch" data-a="del" data-n="${n}">Delete</button></div></div>`;
         }).join('');
     }).join('');
 }
@@ -550,6 +614,7 @@ function openBill(no) {
     $('cn').value = b.cn;
     $('cp').value = b.cp;
     $('ca').value = b.ca;
+    $('ce').value = b.em || '';
     $('pd').value = b.pd;
     $('wd').value = b.wd;
     $('ds').value = b.ds;
@@ -622,6 +687,10 @@ function fromSheetRow(x) {
     b.adv = +x.paid || 0;
     b.dst = x.deliveryStatus || b.dst || 'Not yet delivered';
     b.dd = x.deliveryDate || '';
+    if (x.email)
+        b.em = x.email;   // (only added when there is one - old bills stay exactly as they were)
+    if (x.emailStatus)
+        b.es = x.emailStatus;
     return b;
 }
 // Sheet bills win - unless the copy on this device was saved later (it is still on its way to the sheet).
@@ -728,6 +797,10 @@ reset();
 // Ask the browser not to delete our saved data when it is short of space
 if (navigator.storage && navigator.storage.persist)
     navigator.storage.persist();
+// E-mail option: the tick box remembers its setting; the sender address is shown next to it
+$('mailfrom').textContent = MAIL_FROM;
+$('autoem').checked = ls('autoem') !== '0';
+$('autoem').onchange = () => ls('autoem', $('autoem').checked ? '1' : '0');
 // Load the shared history from the Google Sheet every time the site opens, and again when you come back to the tab
 syncHistory(true);
 document.addEventListener('visibilitychange', () => {
