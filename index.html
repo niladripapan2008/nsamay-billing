@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<link rel="stylesheet" href="style.css?v=2026121401"></head><body>
+<link rel="stylesheet" href="style.css?v=2026121501"></head><body>
 <!-- HEADER: shop title -->
 <header><b>SAMAY</b><i>by Niladri</i><span>Billing System</span></header>
 <!-- TABS: New bill / Bill history -->
@@ -15,6 +15,8 @@
 <div class="card"><h3><em>1</em>Customer</h3>
   <label>Customer name *</label><input id="cn" placeholder="e.g. Rahul Sharma" autocomplete="off">
   <div class="r2"><div><label>WhatsApp / phone</label><input id="cp" type="tel" placeholder="98XXXXXXXX"></div><div><label>Invoice no.</label><input id="no"></div></div>
+  <label>Customer email (optional)</label><input id="ce" type="email" placeholder="name@example.com" autocomplete="off">
+  <label class="chk"><input type="checkbox" id="autoem" checked><span>E-mail the PDF bill to the customer automatically (sent from <b id="mailfrom"></b>)</span></label>
   <label>Address (optional)</label><textarea id="ca" rows="2"></textarea></div>
  <!-- Step 2: date of purchase and warranty -->
 <div class="card"><h3><em>2</em>Purchase, Warranty &amp; Delivery</h3>
@@ -32,7 +34,7 @@
   <label>Terms &amp; notes</label><textarea id="nt" rows="2">Warranty valid only with this invoice.
 Goods once sold will not be taken back.</textarea></div>
  <!-- Action buttons -->
-<div class="bar"><button onclick="dl()">⬇ Download PDF</button><button class="g" onclick="share()">WhatsApp</button><button class="o" onclick="sheet(false)">Save to Sheet</button><button class="o" onclick="reset()">New bill</button></div>
+<div class="bar"><button onclick="dl()">⬇ Download PDF</button><button class="g" onclick="share()">WhatsApp</button><button class="o" onclick="emailBill()">✉ Email bill</button><button class="o" onclick="sheet(false)">Save to Sheet</button><button class="o" onclick="reset()">New bill</button></div>
  <!-- Shop settings (name, address, Google Sheet link, stamp) -->
 <div class="card" style="margin-top:14px" id="cfgbox"><details><summary>⚙ Shop settings</summary>
   <div class="r2"><div><label>Shop name</label><input id="s_name"></div><div><label>Tagline</label><input id="s_tag"></div></div>
@@ -54,7 +56,6 @@ Goods once sold will not be taken back.</textarea></div>
 <div id="hl"></div></div>
 <div id="toast"></div>
 <!-- stamp.js = stamp image, app.js = all the logic -->
-<script src="stamp.js?v=2026121401"></script>
-<script src="config.js?v=2026121401"></script>
-<script src="app.js?v=2026121401"></script></body></html>
- 
+<script src="stamp.js?v=2026121501"></script>
+<script src="config.js?v=2026121501"></script>
+<script src="app.js?v=2026121501"></script></body></html>
