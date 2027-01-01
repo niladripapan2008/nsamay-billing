@@ -49,7 +49,7 @@ function cfg() {
 }
 function loadCfg() {
     let c = {
-        name: 'SAMAY', tag: 'by Niladri', addr: 'Kolkata, West Bengal', ph: '', url: '', pin: ''
+        name: 'SAMAY Watch Co.', tag: 'by Niladri', addr: 'Kolkata, West Bengal', ph: '', url: '', pin: ''
     };
     try {
         c = {
