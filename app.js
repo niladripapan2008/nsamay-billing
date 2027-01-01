@@ -76,7 +76,7 @@ function nextNo() {   // next free number: never re-uses a number that is alread
         if (m && +m[1] >= n)
             n = +m[1] + 1;
     });
-    return 'SAM-' + String(n).padStart(4, '0');
+    return 'SAM-27' + String(n).padStart(4, '0');
 }
 // Called after a bill is downloaded/shared: saves it to history and moves the counter to the next number
 function markDone() {
