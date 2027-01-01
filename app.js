@@ -68,15 +68,25 @@ function loadCfg() {
 // ============================================================
 // 3. INVOICE NUMBER
 // ============================================================
-// Change the prefix "SAM-" below if you want a different invoice number style
-function nextNo() {   // next free number: never re-uses a number that is already in the history
-    let n = +ls('invn') || 1;
+// INVOICE NUMBER STYLE. The defaults below give  SAM-270002  (SAM- + year 27 + counter 0002).
+// Change them in config.js (the INVOICE settings) - you do not need to edit this file.
+//   prefix  : letters at the start, e.g. 'SAM-'
+//   useYear : true  -> the 2 digits of the year are added (27 for 2027) and the counter starts again every new year
+//   digits  : length of the counter (4 -> 0001)
+//   first   : the first counter of a year. first: { default: 1, 2027: 2 }  means 2027 starts at SAM-270002, other years at 1
+const INV = Object.assign({ prefix: 'SAM-', useYear: true, digits: 4, first: { default: 1, 2027: 2 } }, typeof INVOICE !== 'undefined' ? INVOICE : {});
+function nextNo() {   // next free number of this year's series: never re-uses a number that is already in the history
+    const year = new Date().getFullYear(), head = INV.prefix + (INV.useYear ? String(year).slice(-2) : '');
+    let n = INV.first[year] || INV.first.default || 1;
     bills().forEach(b => {
-        const m = String(b.no).match(/(\d+)\s*$/);
-        if (m && +m[1] >= n)
-            n = +m[1] + 1;
+        const s = String(b.no);
+        if (s.indexOf(head) !== 0)
+            return;
+        const m = /^\d+$/.exec(s.slice(head.length));
+        if (m && +m[0] >= n)
+            n = +m[0] + 1;
     });
-    return 'SAM-27' + String(n).padStart(4, '0');
+    return head + String(n).padStart(INV.digits, '0');
 }
 // Called after a bill is downloaded/shared: saves it to history and moves the counter to the next number
 function markDone() {
@@ -416,7 +426,7 @@ function sheet(silent, doc, force) {
         catch (e) { }
         if (j && j.email && j.email.ok) {
             markEmailed(body.invoice, 'Sent to ' + mail);
-            toast('Bill e-mailed to ' + mail + ' ✓');
+            toast(j.email.greeting && !j.email.greeting.ok ? 'Confirmation e-mailed to ' + mail + ' ✓ (greeting not sent: ' + j.email.greeting.error + ')' : 'Confirmation + greeting + bill e-mailed to ' + mail + ' ✓');
         }
         else if (j && j.email)
             toast('E-mail NOT sent: ' + j.email.error);
@@ -694,9 +704,10 @@ function fromSheetRow(x) {
     return b;
 }
 // Sheet bills win - unless the copy on this device was saved later (it is still on its way to the sheet).
-// A bill that was in the sheet before but is gone now was deleted on another device, so it is removed here too.
+// SAFETY: this only ever ADDS or UPDATES bills on this device. It never removes one, whatever the sheet says
+// (an empty or broken sheet must never wipe the history on this device).
 function mergeFromSheet(list) {
-    const map = new Map(bills().map(b => [b.no, b])), inSheet = new Set(list.map(s => s.no));
+    const map = new Map(bills().map(b => [b.no, b]));
     let changed = 0;
     list.forEach(s => {
         if (justDeleted.has(s.no))
@@ -707,12 +718,6 @@ function mergeFromSheet(list) {
             if (JSON.stringify(l) !== JSON.stringify(s))
                 changed++;
             map.set(s.no, s);
-        }
-    });
-    [...map.values()].forEach(l => {
-        if (l.sy && !inSheet.has(l.no)) {
-            map.delete(l.no);
-            changed++;
         }
     });
     if (changed)
@@ -732,10 +737,16 @@ async function syncHistory(silent) {
     try {
         const j = await sheetGet('list');
         if (!j.ok)
-            throw new Error(j.error === 'wrong pin' ? 'pin' : 'bad');
+            throw new Error(j.error === 'wrong pin' ? 'pin' : (j.error || 'bad'));
         lastSync = Date.now();
         const n = mergeFromSheet(j.bills.map(fromSheetRow));
+        const mine = bills().length;
         st.className = 'hstat on';
+        if (!j.bills.length && mine) {
+            st.className = 'hstat off';
+            st.textContent = '⚠ The Google Sheet has no bills, but this device still has ' + mine + '. Nothing was deleted here. Press "Send this device\'s bills to the sheet" to put them back.';
+        }
+        else
         st.textContent = '☁ Connected to Google Sheet – the same history on every phone and computer · ' + j.bills.length + ' bill' + (j.bills.length === 1 ? '' : 's') + ' in the sheet';
         if (n || !silent)
             toast(n ? 'History updated from Google Sheet ✓' : 'History is up to date');
@@ -748,10 +759,51 @@ async function syncHistory(silent) {
     }
     catch (e) {
         st.className = 'hstat off';
-        st.textContent = e.message === 'pin' ? '🔒 Wrong or missing Access PIN – enter it in Shop settings (same as PIN in Code.gs).' : '⚠ Could not read the Google Sheet – showing the history saved on this device. Check the link, and that Code.gs is the newest version (Deploy → New version).';
+        st.textContent = e.message === 'pin' ? '🔒 Wrong or missing Access PIN – enter it in Shop settings (same as PIN in Code.gs).' : '⚠ Could not read the Google Sheet' + (e.message && e.message !== 'bad' && !/fetch|network/i.test(e.message) ? ' (' + e.message + ')' : '') + ' – showing the history saved on this device. Check the link, and that Code.gs is the newest version (Deploy → New version).';
         if (!silent)
             toast(e.message === 'pin' ? 'Wrong Access PIN' : 'Could not read the Google Sheet');
         return 0;
+    }
+}
+// The sheet record of a bill saved on this device (same numbers the bill itself shows)
+function payloadFromRecord(b) {
+    const it = (b.items || []).map(i => ({ ...i, g: i.q * i.r, x: i.q * i.r * (i.p || 0) / 100 }));
+    const sub = it.reduce((s, i) => s + i.g, 0), itemDs = it.reduce((s, i) => s + i.x, 0);
+    const extra = Math.min(Math.max(+b.ds || 0, 0), sub - itemDs), ds = itemDs + extra, total = sub - ds, st = billStatus(b);
+    const paid = st === 'Full Paid' ? total : st === 'Not Paid Yet' ? 0 : Math.min(Math.max(+b.adv || 0, 0), total);
+    return {
+        invoice: b.no, purchaseDate: b.pd, warrantyTill: b.wd, customer: b.cn, phone: b.cp, address: b.ca, email: b.em || '',
+        items: it.map(i => `${i.d} x${i.q} @${i.r}${i.p ? ' (-' + i.p + '%)' : ''}`).join('; '),
+        subtotal: sub, discount: ds, total, payment: b.pay, payStatus: st, paid, due: total - paid,
+        deliveryStatus: b.dst || 'Not yet delivered', deliveryDate: b.dd || '', json: JSON.stringify(b), pin: pinVal()
+    };
+}
+// Bill history -> "Send this device's bills to the sheet": puts back any bill that is on this device but missing in the sheet
+async function pushToSheet() {
+    const url = sheetUrl();
+    if (!url) {
+        toast('Add your Google Sheet link first (config.js or Shop settings)');
+        return;
+    }
+    try {
+        const j = await sheetGet('list');
+        if (!j.ok)
+            throw new Error(j.error || 'bad');
+        const inSheet = new Set(j.bills.map(x => x.invoice));
+        const missing = bills().filter(b => !inSheet.has(b.no)).sort((a, b) => (a.ts || 0) - (b.ts || 0));   // oldest first, so the newest ends on top
+        if (!missing.length) {
+            toast('The sheet already has every bill of this device ✓');
+            return;
+        }
+        for (let i = 0; i < missing.length; i++) {
+            toast(`Sending bill ${i + 1} of ${missing.length} to the sheet…`);
+            await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payloadFromRecord(missing[i])) });
+        }
+        toast(`${missing.length} bill${missing.length > 1 ? 's' : ''} sent to the Google Sheet ✓`);
+        setTimeout(() => syncHistory(true), 2500);
+    }
+    catch (e) {
+        toast('Could not send: ' + (e.message === 'pin' || e.message === 'wrong pin' ? 'wrong Access PIN' : e.message));
     }
 }
 // Delete button: removes the bill from the Google Sheet too
